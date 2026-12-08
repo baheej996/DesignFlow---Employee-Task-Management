@@ -1,0 +1,201 @@
+export const TASK_PRIORITIES = [
+  "Major",
+  "Complex",
+  "Standard",
+  "Routine",
+] as const;
+
+export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+
+export type ColorToken =
+  | "indigo"
+  | "sky"
+  | "emerald"
+  | "amber"
+  | "rose"
+  | "violet";
+
+export const COLOR_TOKENS: ColorToken[] = [
+  "indigo",
+  "sky",
+  "emerald",
+  "amber",
+  "rose",
+  "violet",
+];
+
+export interface Designer {
+  id: string;
+  name: string;
+  role: string;
+  email: string | null;
+  color_token: ColorToken;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export type ExternalSyncStatus =
+  | "pending"
+  | "synced"
+  | "failed"
+  | "not_configured";
+
+export type ReviewStatus =
+  | "not_submitted"
+  | "submitted"
+  | "revision_required"
+  | "approved"
+  | "reopened";
+
+/**
+ * Review summary columns added by migration 0002_review_management.sql.
+ * They are optional so the app keeps working before that migration is applied.
+ */
+export interface TaskReviewFields {
+  review_status?: ReviewStatus;
+  submission_count?: number;
+  review_count?: number;
+  revision_count?: number;
+  reopen_count?: number;
+  first_submission_approved?: boolean | null;
+  first_submission_bonus_awarded?: boolean;
+  bonus_points?: number | string;
+  deduction_points?: number | string;
+  last_submitted_at?: string | null;
+  last_reviewed_at?: string | null;
+  approved_at?: string | null;
+}
+
+export interface TaskItem extends TaskReviewFields {
+  id: string;
+  assigned_date: string;
+  designer_id: string;
+  description: string;
+  priority: TaskPriority;
+  is_completed: boolean;
+  completed_at: string | null;
+  created_by: string | null;
+  external_idempotency_key: string;
+  external_sync_status: ExternalSyncStatus;
+  external_task_id: string | null;
+  external_sync_error: string | null;
+  external_synced_at: string | null;
+  created_at: string;
+  updated_at: string;
+  designer: {
+    id: string;
+    name: string;
+    role: string;
+    color_token: ColorToken;
+    is_active: boolean;
+  } | null;
+}
+
+export type ReviewEventType =
+  | "submission"
+  | "approved"
+  | "revision_required"
+  | "reopened";
+
+export interface ReviewEvent {
+  id: string;
+  task_id: string | null;
+  designer_id: string | null;
+  designer_name: string;
+  task_description: string;
+  task_priority: TaskPriority;
+  event_type: ReviewEventType;
+  round_number: number;
+  review_number: number | null;
+  revision_number: number | null;
+  is_first_submission: boolean;
+  feedback: string | null;
+  submitted_at: string | null;
+  occurred_at: string;
+  bonus_points: number | string;
+  deduction_points: number | string;
+  actor_name: string | null;
+  created_at: string;
+}
+
+export type DeductionMode = "flat" | "escalating";
+
+export interface PerformanceSettings {
+  first_submission_bonus: number;
+  revision_deduction: number;
+  deduction_mode: DeductionMode;
+  free_revisions: number;
+  max_deduction_per_task: number | null;
+  updated_at: string | null;
+}
+
+export interface ManagerProfile {
+  user_id: string;
+  email: string;
+  full_name: string | null;
+  is_active: boolean;
+  created_at: string;
+}
+
+export type IntegrationMode =
+  | "unconfigured"
+  | "rest_api"
+  | "browser_workflow";
+
+export type IntegrationAuthType =
+  | "none"
+  | "bearer"
+  | "api_key_header"
+  | "basic"
+  | "custom_header";
+
+export interface FieldMappingConfig {
+  date: string;
+  designer: string;
+  description: string;
+  priority: string;
+  idempotencyKey: string;
+}
+
+export interface BrowserWorkflowSelectors {
+  loginUrl?: string;
+  usernameSelector?: string;
+  passwordSelector?: string;
+  submitLoginSelector?: string;
+  createTaskUrl?: string;
+  dateSelector?: string;
+  designerSelector?: string;
+  descriptionSelector?: string;
+  prioritySelector?: string;
+  submitTaskSelector?: string;
+  successIndicatorSelector?: string;
+}
+
+export interface IntegrationConfigPublic {
+  id: string;
+  mode: IntegrationMode;
+  is_enabled: boolean;
+  target_url: string | null;
+  http_method: "POST" | "PUT";
+  auth_type: IntegrationAuthType;
+  auth_header_name: string;
+  has_auth_secret: boolean;
+  field_mapping: FieldMappingConfig;
+  workflow_selectors: BrowserWorkflowSelectors;
+  updated_at: string;
+  env_override_active: boolean;
+}
+
+export interface IntegrationLogItem {
+  id: string;
+  task_id: string;
+  idempotency_key: string;
+  adapter_mode: string;
+  status: "synced" | "failed" | "not_configured" | "duplicate_prevented";
+  external_task_id: string | null;
+  request_summary: Record<string, unknown>;
+  response_status: number | null;
+  error_message: string | null;
+  created_at: string;
+}

@@ -1,0 +1,230 @@
+"use client";
+
+import { useState } from "react";
+import { Info, X } from "lucide-react";
+import {
+  TASK_PRIORITIES,
+  type Designer,
+  type TaskItem,
+  type TaskPriority,
+} from "@/lib/types";
+
+interface EditTaskModalProps {
+  task: TaskItem;
+  designers: Designer[];
+  onClose: () => void;
+  onSave: (updatedTask: TaskItem) => void;
+  onError: (message: string) => void;
+}
+
+export function EditTaskModal({
+  task,
+  designers,
+  onClose,
+  onSave,
+  onError,
+}: EditTaskModalProps) {
+  const [assignedDate, setAssignedDate] = useState(task.assigned_date);
+  const [designerId, setDesignerId] = useState(task.designer_id);
+  const [description, setDescription] = useState(task.description);
+  const [priority, setPriority] = useState<TaskPriority>(task.priority);
+  const [isCompleted, setIsCompleted] = useState(task.is_completed);
+  const [saving, setSaving] = useState(false);
+
+  // Include inactive designer if the task is currently assigned to them
+  const selectableDesigners = designers.filter(
+    (d) => d.is_active || d.id === task.designer_id
+  );
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!description.trim()) {
+      onError("Work description cannot be empty.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/tasks/${task.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          assignedDate,
+          designerId,
+          description: description.trim(),
+          priority,
+          isCompleted,
+        }),
+      });
+
+      const data = (await response.json()) as {
+        task?: TaskItem;
+        error?: string;
+      };
+
+      if (!response.ok || !data.task) {
+        onError(data.error || "Failed to update task.");
+        return;
+      }
+
+      onSave(data.task);
+    } catch {
+      onError("Network error while updating task.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="edit-task-title"
+        className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden"
+      >
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+          <h3
+            id="edit-task-title"
+            className="text-base font-semibold text-slate-900"
+          >
+            Edit Task Details
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          <div className="flex items-start gap-2 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-600">
+            <Info className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
+            <span>
+              Changes made here update your internal dashboard only. Existing
+              tasks on the company website are never modified or deleted.
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label
+                htmlFor="edit-date"
+                className="block text-xs font-medium text-slate-700 mb-1.5"
+              >
+                Assignment Date
+              </label>
+              <input
+                id="edit-date"
+                type="date"
+                required
+                value={assignedDate}
+                onChange={(e) => setAssignedDate(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="edit-designer"
+                className="block text-xs font-medium text-slate-700 mb-1.5"
+              >
+                Assigned Designer
+              </label>
+              <select
+                id="edit-designer"
+                required
+                value={designerId}
+                onChange={(e) => setDesignerId(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              >
+                {selectableDesigners.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                    {d.is_active ? "" : " (Archived)"}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+            <div>
+              <label
+                htmlFor="edit-priority"
+                className="block text-xs font-medium text-slate-700 mb-1.5"
+              >
+                Work Priority / Category
+              </label>
+              <select
+                id="edit-priority"
+                required
+                value={priority}
+                onChange={(e) => setPriority(e.target.value as TaskPriority)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              >
+                {TASK_PRIORITIES.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <label
+              htmlFor="edit-completed"
+              className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700 cursor-pointer hover:bg-slate-100"
+            >
+              <input
+                id="edit-completed"
+                type="checkbox"
+                checked={isCompleted}
+                onChange={(e) => setIsCompleted(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              <span className="font-medium text-xs sm:text-sm">
+                Completed
+              </span>
+            </label>
+          </div>
+
+          <div>
+            <label
+              htmlFor="edit-description"
+              className="block text-xs font-medium text-slate-700 mb-1.5"
+            >
+              Work Description
+            </label>
+            <textarea
+              id="edit-description"
+              required
+              rows={3}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+            >
+              {saving ? "Saving..." : "Save Changes"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,133 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { getAuthorizedManager } from "@/lib/auth/require-manager";
+import { TASK_SELECT } from "@/lib/tasks/select";
+import { TASK_PRIORITIES, type TaskPriority } from "@/lib/types";
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export async function PATCH(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await getAuthorizedManager();
+  if (!auth.authorized) {
+    return NextResponse.json(
+      { error: auth.reason === "unauthenticated" ? "Unauthorized" : "Forbidden" },
+      { status: auth.reason === "unauthenticated" ? 401 : 403 }
+    );
+  }
+
+  const { id } = await context.params;
+  if (!UUID_REGEX.test(id)) {
+    return NextResponse.json({ error: "Invalid task ID." }, { status: 400 });
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+  }
+
+  const updates: Record<string, unknown> = {};
+
+  if ("assignedDate" in body) {
+    const assignedDate = String(body.assignedDate ?? "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(assignedDate)) {
+      return NextResponse.json(
+        { error: "Invalid assignment date." },
+        { status: 400 }
+      );
+    }
+    updates.assigned_date = assignedDate;
+  }
+
+  if ("designerId" in body) {
+    const designerId = String(body.designerId ?? "").trim();
+    if (!UUID_REGEX.test(designerId)) {
+      return NextResponse.json(
+        { error: "Invalid designer ID." },
+        { status: 400 }
+      );
+    }
+    updates.designer_id = designerId;
+  }
+
+  if ("description" in body) {
+    const description = String(body.description ?? "").trim();
+    if (!description) {
+      return NextResponse.json(
+        { error: "Work description cannot be empty." },
+        { status: 400 }
+      );
+    }
+    updates.description = description;
+  }
+
+  if ("priority" in body) {
+    const priority = String(body.priority ?? "").trim() as TaskPriority;
+    if (!TASK_PRIORITIES.includes(priority)) {
+      return NextResponse.json(
+        { error: "Invalid work category/priority." },
+        { status: 400 }
+      );
+    }
+    updates.priority = priority;
+  }
+
+  if ("isCompleted" in body) {
+    const isCompleted = Boolean(body.isCompleted);
+    updates.is_completed = isCompleted;
+    updates.completed_at = isCompleted ? new Date().toISOString() : null;
+  }
+
+  if (Object.keys(updates).length === 0) {
+    return NextResponse.json(
+      { error: "No valid fields provided for update." },
+      { status: 400 }
+    );
+  }
+
+  // IMPORTANT: Edits and completion updates are strictly local to this system.
+  // We never modify, update, or delete tasks on the existing company website.
+  const { data, error } = await auth.supabase
+    .from("tasks")
+    .update(updates)
+    .eq("id", id)
+    .select(TASK_SELECT)
+    .single();
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  return NextResponse.json({ task: data });
+}
+
+export async function DELETE(
+  _request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await getAuthorizedManager();
+  if (!auth.authorized) {
+    return NextResponse.json(
+      { error: auth.reason === "unauthenticated" ? "Unauthorized" : "Forbidden" },
+      { status: auth.reason === "unauthenticated" ? 401 : 403 }
+    );
+  }
+
+  const { id } = await context.params;
+  if (!UUID_REGEX.test(id)) {
+    return NextResponse.json({ error: "Invalid task ID." }, { status: 400 });
+  }
+
+  // IMPORTANT: Deletion is strictly local; never delete tasks on the existing company website.
+  const { error } = await auth.supabase.from("tasks").delete().eq("id", id);
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  return NextResponse.json({ deleted: true });
+}

@@ -1,0 +1,168 @@
+import type {
+  ColorToken,
+  ExternalSyncStatus,
+  ReviewStatus,
+  TaskPriority,
+} from "@/lib/types";
+
+const REVIEW_STATUS_META: Record<
+  ReviewStatus,
+  { label: string; className: string; dot: string }
+> = {
+  not_submitted: {
+    label: "Not Submitted",
+    className: "bg-slate-50 text-slate-600 border-slate-200",
+    dot: "bg-slate-400",
+  },
+  submitted: {
+    label: "Awaiting Review",
+    className: "bg-sky-50 text-sky-700 border-sky-200",
+    dot: "bg-sky-500",
+  },
+  revision_required: {
+    label: "Revision Required",
+    className: "bg-amber-50 text-amber-800 border-amber-200",
+    dot: "bg-amber-500",
+  },
+  approved: {
+    label: "Approved",
+    className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    dot: "bg-emerald-500",
+  },
+  reopened: {
+    label: "Reopened",
+    className: "bg-violet-50 text-violet-700 border-violet-200",
+    dot: "bg-violet-500",
+  },
+};
+
+export function reviewStatusLabel(status: ReviewStatus): string {
+  return REVIEW_STATUS_META[status]?.label ?? status;
+}
+
+export function ReviewStatusBadge({
+  status,
+  size = "sm",
+}: {
+  status: ReviewStatus;
+  size?: "sm" | "md";
+}) {
+  const meta = REVIEW_STATUS_META[status] ?? REVIEW_STATUS_META.not_submitted;
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-md border font-medium whitespace-nowrap ${
+        size === "md" ? "px-2 py-0.5 text-xs" : "px-1.5 py-0.5 text-[10px]"
+      } ${meta.className}`}
+    >
+      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${meta.dot}`} />
+      {meta.label}
+    </span>
+  );
+}
+
+const PRIORITY_STYLES: Record<TaskPriority, string> = {
+  Major: "bg-rose-50 text-rose-700 border-rose-200 ring-rose-600/10",
+  Complex: "bg-amber-50 text-amber-700 border-amber-200 ring-amber-600/10",
+  Standard: "bg-sky-50 text-sky-700 border-sky-200 ring-sky-600/10",
+  Routine: "bg-slate-100 text-slate-700 border-slate-200 ring-slate-500/10",
+};
+
+const PRIORITY_DOTS: Record<TaskPriority, string> = {
+  Major: "bg-rose-500",
+  Complex: "bg-amber-500",
+  Standard: "bg-sky-500",
+  Routine: "bg-slate-400",
+};
+
+export function PriorityBadge({ priority }: { priority: TaskPriority }) {
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium ${PRIORITY_STYLES[priority]}`}
+    >
+      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${PRIORITY_DOTS[priority]}`} />
+      {priority}
+    </span>
+  );
+}
+
+const AVATAR_COLORS: Record<ColorToken, string> = {
+  indigo: "bg-indigo-100 text-indigo-700 border-indigo-200",
+  sky: "bg-sky-100 text-sky-700 border-sky-200",
+  emerald: "bg-emerald-100 text-emerald-700 border-emerald-200",
+  amber: "bg-amber-100 text-amber-700 border-amber-200",
+  rose: "bg-rose-100 text-rose-700 border-rose-200",
+  violet: "bg-violet-100 text-violet-700 border-violet-200",
+};
+
+export function DesignerAvatar({
+  name,
+  color = "indigo",
+}: {
+  name: string;
+  color?: ColorToken;
+}) {
+  const initials = name
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+
+  return (
+    <span
+      className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold ${
+        AVATAR_COLORS[color] ?? AVATAR_COLORS.indigo
+      }`}
+    >
+      {initials || "D"}
+    </span>
+  );
+}
+
+export function SyncStatusBadge({
+  status,
+  error,
+}: {
+  status: ExternalSyncStatus;
+  error?: string | null;
+}) {
+  if (status === "synced") {
+    return (
+      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+        Synced
+      </span>
+    );
+  }
+
+  if (status === "failed") {
+    return (
+      <span
+        title={error || "External creation failed"}
+        className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-rose-50 border border-rose-200 px-2 py-0.5 text-[11px] font-medium text-rose-700"
+      >
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
+        Sync Failed
+      </span>
+    );
+  }
+
+  if (status === "not_configured") {
+    return (
+      <span
+        title={error || "External integration not configured"}
+        className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-slate-100 border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-600"
+      >
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" />
+        Local Only
+      </span>
+    );
+  }
+
+  return (
+    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
+      Pending Sync
+    </span>
+  );
+}
