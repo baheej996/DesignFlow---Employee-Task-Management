@@ -7,6 +7,19 @@ export const TASK_PRIORITIES = [
 
 export type TaskPriority = (typeof TASK_PRIORITIES)[number];
 
+export const MAX_ITEM_COUNT = 10000;
+
+/** Item count of a task; 1 when the column is missing (pre-migration rows). */
+export function getItemCount(task: { item_count?: number | null }): number {
+  return task.item_count && task.item_count > 0 ? task.item_count : 1;
+}
+
+/** Parses a user-supplied item count. Returns null when invalid. */
+export function parseItemCount(value: unknown): number | null {
+  const n = typeof value === "number" ? value : Number(String(value ?? "").trim());
+  return Number.isInteger(n) && n >= 1 && n <= MAX_ITEM_COUNT ? n : null;
+}
+
 export type ColorToken =
   | "indigo"
   | "sky"
@@ -73,6 +86,8 @@ export interface TaskItem extends TaskReviewFields {
   designer_id: string;
   description: string;
   priority: TaskPriority;
+  /** Number of items delivered under this task (migration 0004). Optional until applied. */
+  item_count?: number;
   is_completed: boolean;
   completed_at: string | null;
   created_by: string | null;

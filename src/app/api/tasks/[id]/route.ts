@@ -1,7 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getAuthorizedManager } from "@/lib/auth/require-manager";
 import { TASK_SELECT } from "@/lib/tasks/select";
-import { TASK_PRIORITIES, type TaskPriority } from "@/lib/types";
+import {
+  MAX_ITEM_COUNT,
+  TASK_PRIORITIES,
+  parseItemCount,
+  type TaskPriority,
+} from "@/lib/types";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -74,6 +79,17 @@ export async function PATCH(
       );
     }
     updates.priority = priority;
+  }
+
+  if ("itemCount" in body) {
+    const itemCount = parseItemCount(body.itemCount);
+    if (itemCount === null) {
+      return NextResponse.json(
+        { error: `Item count must be a whole number between 1 and ${MAX_ITEM_COUNT}.` },
+        { status: 400 }
+      );
+    }
+    updates.item_count = itemCount;
   }
 
   if ("isCompleted" in body) {

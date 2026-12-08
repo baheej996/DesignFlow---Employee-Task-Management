@@ -1,5 +1,10 @@
 import type { RowInput } from "jspdf-autotable";
-import { TASK_PRIORITIES, type TaskItem, type TaskPriority } from "@/lib/types";
+import {
+  TASK_PRIORITIES,
+  getItemCount,
+  type TaskItem,
+  type TaskPriority,
+} from "@/lib/types";
 
 export function formatReportDate(dateStr: string): string {
   const [y, m, d] = dateStr.split("-").map(Number);
@@ -41,6 +46,14 @@ export interface DailyReportData {
   pendingExcludedCount: number;
   designerGroups: DailyReportDesignerGroup[];
   countsByPriority: Array<{ priority: TaskPriority; count: number }>;
+  /** Sum of item counts across completed tasks (e.g. total posters delivered). */
+  totalItems: number;
+}
+
+/** Task description with its item count appended when more than one, e.g. "Poster design (x5)". */
+export function formatTaskDescriptionWithCount(task: TaskItem): string {
+  const count = getItemCount(task);
+  return count > 1 ? `${task.description} (x${count})` : task.description;
 }
 
 export function prepareDailyWorkReportData(
@@ -84,6 +97,7 @@ export function prepareDailyWorkReportData(
     pendingExcludedCount: tasksOnDate.length - completedTasks.length,
     designerGroups,
     countsByPriority,
+    totalItems: completedTasks.reduce((sum, t) => sum + getItemCount(t), 0),
   };
 }
 
@@ -137,7 +151,7 @@ async function buildDailyWorkReportPdf(params: {
   doc.setFontSize(9.5);
   doc.setTextColor(51, 65, 85);
   doc.text(
-    `Completed Tasks: ${data.completedTasks.length}     •     Designers: ${data.designerGroups.length}`,
+    `Completed Tasks: ${data.completedTasks.length}     •     Items Delivered: ${data.totalItems}     •     Designers: ${data.designerGroups.length}`,
     marginX,
     106
   );
@@ -160,7 +174,7 @@ async function buildDailyWorkReportPdf(params: {
       group.tasks.forEach((task, taskIdx) => {
         const badge = PRIORITY_BADGE_COLORS[task.priority];
         const taskCell = {
-          content: task.description,
+          content: formatTaskDescriptionWithCount(task),
           styles: { fillColor: groupBg },
         };
         const categoryCell = {

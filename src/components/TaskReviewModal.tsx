@@ -17,9 +17,11 @@ import {
 } from "lucide-react";
 import {
   DesignerAvatar,
+  ItemCountBadge,
   PriorityBadge,
   ReviewStatusBadge,
 } from "./ui/Badges";
+import { getItemCount } from "@/lib/types";
 import {
   formatPoints,
   getReviewSummary,
@@ -410,6 +412,7 @@ export function TaskReviewModal({
               <span className="text-slate-300">•</span>
               <span>Assigned {formatAssignedDate(task.assigned_date)}</span>
               <PriorityBadge priority={task.priority} />
+              <ItemCountBadge count={getItemCount(task)} />
             </div>
           </div>
           <button

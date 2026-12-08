@@ -25,12 +25,14 @@ import { ExportDailyReportModal } from "./ExportDailyReportModal";
 import { TaskReviewModal } from "./TaskReviewModal";
 import {
   DesignerAvatar,
+  ItemCountBadge,
   PriorityBadge,
   ReviewStatusBadge,
   SyncStatusBadge,
 } from "./ui/Badges";
 import {
   TASK_PRIORITIES,
+  getItemCount,
   type Designer,
   type TaskItem,
   type TaskPriority,
@@ -828,6 +830,7 @@ export function TasksDashboard({
                             >
                               {task.is_completed ? "Completed" : "Pending"}
                             </span>
+                            <ItemCountBadge count={getItemCount(task)} />
                             {task.review_status ? (
                               <>
                                 <ReviewStatusBadge status={task.review_status} />
@@ -954,6 +957,11 @@ export function TasksDashboard({
                           }`}
                         >
                           {task.description}
+                          {getItemCount(task) > 1 ? (
+                            <span className="ml-1.5 align-middle">
+                              <ItemCountBadge count={getItemCount(task)} />
+                            </span>
+                          ) : null}
                         </span>
                       </label>
 

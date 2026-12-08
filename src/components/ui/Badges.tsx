@@ -85,6 +85,19 @@ export function PriorityBadge({ priority }: { priority: TaskPriority }) {
   );
 }
 
+/** Shows how many items were delivered under a task; hidden for a count of 1. */
+export function ItemCountBadge({ count }: { count: number }) {
+  if (count <= 1) return null;
+  return (
+    <span
+      title={`${count} items delivered under this task`}
+      className="inline-flex items-center whitespace-nowrap rounded-md border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700"
+    >
+      ×{count}
+    </span>
+  );
+}
+
 const AVATAR_COLORS: Record<ColorToken, string> = {
   indigo: "bg-indigo-100 text-indigo-700 border-indigo-200",
   sky: "bg-sky-100 text-sky-700 border-sky-200",

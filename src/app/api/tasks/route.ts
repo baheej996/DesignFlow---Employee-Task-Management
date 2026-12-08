@@ -2,7 +2,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getAuthorizedManager } from "@/lib/auth/require-manager";
 import { TASK_SELECT } from "@/lib/tasks/select";
 import { syncNewTaskToCompanySite } from "@/lib/integrations/company-site/sync-service";
-import { TASK_PRIORITIES, type TaskPriority } from "@/lib/types";
+import {
+  MAX_ITEM_COUNT,
+  TASK_PRIORITIES,
+  parseItemCount,
+  type TaskPriority,
+} from "@/lib/types";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -50,6 +55,7 @@ export async function POST(request: NextRequest) {
   const description = String(body.description ?? "").trim();
   const priority = String(body.priority ?? "").trim() as TaskPriority;
   const isCompleted = Boolean(body.isCompleted);
+  const itemCount = "itemCount" in body ? parseItemCount(body.itemCount) : 1;
   const clientIdempotencyKey =
     typeof body.idempotencyKey === "string" &&
     UUID_REGEX.test(body.idempotencyKey.trim())
@@ -80,6 +86,13 @@ export async function POST(request: NextRequest) {
   if (!TASK_PRIORITIES.includes(priority)) {
     return NextResponse.json(
       { error: "Work priority must be Major, Complex, Standard, or Routine." },
+      { status: 400 }
+    );
+  }
+
+  if (itemCount === null) {
+    return NextResponse.json(
+      { error: `Item count must be a whole number between 1 and ${MAX_ITEM_COUNT}.` },
       { status: 400 }
     );
   }
@@ -116,6 +129,8 @@ export async function POST(request: NextRequest) {
     designer_id: designerId,
     description,
     priority,
+    // Only sent when not the default, so task creation keeps working before migration 0004.
+    ...(itemCount !== 1 ? { item_count: itemCount } : {}),
     is_completed: isCompleted,
     completed_at: isCompleted ? new Date().toISOString() : null,
     created_by: auth.userId,

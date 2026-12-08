@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AlertCircle, Calendar, Plus, UserPlus, X } from "lucide-react";
 import {
+  MAX_ITEM_COUNT,
   TASK_PRIORITIES,
+  parseItemCount,
   type Designer,
   type TaskItem,
   type TaskPriority,
@@ -46,6 +48,7 @@ export function AddTaskForm({
   );
   const [description, setDescription] = useState<string>("");
   const [priority, setPriority] = useState<TaskPriority>("Standard");
+  const [itemCount, setItemCount] = useState<string>("1");
   const [isCompleted, setIsCompleted] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -89,6 +92,14 @@ export function AddTaskForm({
       return;
     }
 
+    const parsedItemCount = parseItemCount(itemCount);
+    if (parsedItemCount === null) {
+      setFormError(
+        `Item count must be a whole number between 1 and ${MAX_ITEM_COUNT}.`
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
       const response = await fetch("/api/tasks", {
@@ -99,6 +110,7 @@ export function AddTaskForm({
           designerId: resolvedDesignerId,
           description: description.trim(),
           priority,
+          itemCount: parsedItemCount,
           isCompleted,
           idempotencyKey,
         }),
@@ -245,7 +257,7 @@ export function AddTaskForm({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_6.5rem_auto] gap-4 items-end">
             {/* 4. Work Priority / Category (exact order: Major, Complex, Standard, Routine) */}
             <div>
               <label
@@ -270,6 +282,32 @@ export function AddTaskForm({
                   </option>
                 ))}
               </select>
+            </div>
+
+            {/* Item count (e.g. number of posters delivered under this task) */}
+            <div>
+              <label
+                htmlFor="task-item-count"
+                className="block text-xs font-medium text-slate-700 mb-1.5"
+              >
+                Count
+              </label>
+              <input
+                id="task-item-count"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={MAX_ITEM_COUNT}
+                step={1}
+                required
+                value={itemCount}
+                onChange={(e) => {
+                  setItemCount(e.target.value);
+                  resetIdempotencyKeyIfNeeded();
+                }}
+                title="How many items were delivered under this task (e.g. number of posters)"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
             </div>
 
             {/* 5. Completion Status */}

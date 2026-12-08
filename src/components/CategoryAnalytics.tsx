@@ -2,9 +2,10 @@
 
 import { useMemo, useState } from "react";
 import { Calendar, CheckCircle2, Filter, Layers, RotateCcw } from "lucide-react";
-import { DesignerAvatar, PriorityBadge } from "./ui/Badges";
+import { DesignerAvatar, ItemCountBadge, PriorityBadge } from "./ui/Badges";
 import {
   TASK_PRIORITIES,
+  getItemCount,
   type Designer,
   type TaskItem,
   type TaskPriority,
@@ -675,6 +676,11 @@ export function CategoryAnalytics({
                       <div className="min-w-0">
                         <p className="text-xs sm:text-sm text-slate-800 leading-snug">
                           {task.description}
+                          {getItemCount(task) > 1 ? (
+                            <span className="ml-1.5 align-middle">
+                              <ItemCountBadge count={getItemCount(task)} />
+                            </span>
+                          ) : null}
                         </p>
                         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
                           <span className="font-medium text-slate-700">

@@ -3,7 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Calendar, Eye, FileDown, ExternalLink, X } from "lucide-react";
 import { PriorityBadge } from "./ui/Badges";
-import { prepareDailyWorkReportData } from "@/lib/pdf/daily-work-report";
+import {
+  formatTaskDescriptionWithCount,
+  prepareDailyWorkReportData,
+} from "@/lib/pdf/daily-work-report";
 import type { TaskItem, TaskPriority } from "@/lib/types";
 
 interface ExportDailyReportModalProps {
@@ -231,6 +234,8 @@ export function ExportDailyReportModal({
                 <p className="text-[11px] sm:text-xs font-semibold text-slate-700">
                   Completed Tasks: {report.completedTasks.length}
                   <span className="mx-2 text-slate-300">•</span>
+                  Items Delivered: {report.totalItems}
+                  <span className="mx-2 text-slate-300">•</span>
                   Designers: {report.designerGroups.length}
                 </p>
                 <p className="text-[10px] sm:text-[11px] text-slate-500">
@@ -297,7 +302,7 @@ export function ExportDailyReportModal({
                             ) : null}
 
                             <td className="py-2.5 px-3 text-slate-800 border-t border-l border-slate-200 leading-snug">
-                              {task.description}
+                              {formatTaskDescriptionWithCount(task)}
                             </td>
                             <td
                               className={`py-2.5 px-2.5 text-center font-semibold border-t border-l border-slate-200 ${
