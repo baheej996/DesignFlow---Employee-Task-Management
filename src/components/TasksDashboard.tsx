@@ -1019,15 +1019,16 @@ export function TasksDashboard({
       {isExportModalOpen ? (
         <ExportDailyReportModal
           tasks={tasks}
+          designers={designers}
           onClose={() => setIsExportModalOpen(false)}
-          onExported={({ selectedDate, exportedCount, filename }) => {
+          onExported={({ periodLabel, designerName, exportedCount, filename }) => {
             setIsExportModalOpen(false);
             showToast({
               tone: "success",
-              title: "Daily Work Report Exported",
+              title: "Work Report Exported",
               detail: `Downloaded ${filename} with ${exportedCount} completed task${
                 exportedCount === 1 ? "" : "s"
-              } for ${formatDate(selectedDate)}.`,
+              }${designerName ? ` by ${designerName}` : ""} for ${periodLabel}.`,
             });
           }}
           onError={(msg) =>

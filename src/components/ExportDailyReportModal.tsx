@@ -1,32 +1,97 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Calendar, Eye, FileDown, ExternalLink, X } from "lucide-react";
+import { Calendar, Eye, FileDown, ExternalLink, User, X } from "lucide-react";
 import { PriorityBadge } from "./ui/Badges";
 import {
   formatTaskDescriptionWithCount,
+  formatTaskRowDate,
   prepareDailyWorkReportData,
+  type WorkReportOptions,
 } from "@/lib/pdf/daily-work-report";
-import type { TaskItem, TaskPriority } from "@/lib/types";
+import type { Designer, TaskItem, TaskPriority } from "@/lib/types";
 
 interface ExportDailyReportModalProps {
   tasks: TaskItem[];
+  designers: Designer[];
   onClose: () => void;
   onExported: (info: {
-    selectedDate: string;
+    periodLabel: string;
+    designerName: string | null;
     exportedCount: number;
     filename: string;
   }) => void;
   onError: (message: string) => void;
 }
 
-function getTodayDateString() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
+function toDateString(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
 }
+
+type RangePreset =
+  | "today"
+  | "yesterday"
+  | "this-week"
+  | "last-7-days"
+  | "this-month"
+  | "last-month"
+  | "custom";
+
+const RANGE_PRESETS: Array<{ value: RangePreset; label: string }> = [
+  { value: "today", label: "Today" },
+  { value: "yesterday", label: "Yesterday" },
+  { value: "this-week", label: "This week" },
+  { value: "last-7-days", label: "Last 7 days" },
+  { value: "this-month", label: "This month" },
+  { value: "last-month", label: "Last month" },
+  { value: "custom", label: "Custom range" },
+];
+
+function getPresetRange(
+  preset: Exclude<RangePreset, "custom">
+): { start: string; end: string } {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = now.getMonth();
+  const d = now.getDate();
+  switch (preset) {
+    case "today":
+      return { start: toDateString(now), end: toDateString(now) };
+    case "yesterday": {
+      const yd = new Date(y, m, d - 1);
+      return { start: toDateString(yd), end: toDateString(yd) };
+    }
+    case "this-week": {
+      // Week starts on Monday.
+      const offset = (now.getDay() + 6) % 7;
+      return {
+        start: toDateString(new Date(y, m, d - offset)),
+        end: toDateString(now),
+      };
+    }
+    case "last-7-days":
+      return {
+        start: toDateString(new Date(y, m, d - 6)),
+        end: toDateString(now),
+      };
+    case "this-month":
+      return {
+        start: toDateString(new Date(y, m, 1)),
+        end: toDateString(now),
+      };
+    case "last-month":
+      return {
+        start: toDateString(new Date(y, m - 1, 1)),
+        end: toDateString(new Date(y, m, 0)),
+      };
+  }
+}
+
+const FIELD_CLASS =
+  "w-full rounded-lg border border-slate-300 bg-white py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20";
 
 const PREVIEW_CATEGORY_CELL: Record<TaskPriority, string> = {
   Major: "bg-rose-100 text-rose-800",
@@ -37,11 +102,19 @@ const PREVIEW_CATEGORY_CELL: Record<TaskPriority, string> = {
 
 export function ExportDailyReportModal({
   tasks,
+  designers,
   onClose,
   onExported,
   onError,
 }: ExportDailyReportModalProps) {
-  const [selectedDate, setSelectedDate] = useState<string>(getTodayDateString);
+  const [preset, setPreset] = useState<RangePreset>("today");
+  const [startDate, setStartDate] = useState<string>(
+    () => getPresetRange("today").start
+  );
+  const [endDate, setEndDate] = useState<string>(
+    () => getPresetRange("today").end
+  );
+  const [designerId, setDesignerId] = useState<string>("");
   const [exporting, setExporting] = useState(false);
   const [openingTab, setOpeningTab] = useState(false);
 
@@ -55,15 +128,61 @@ export function ExportDailyReportModal({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose, exporting]);
 
-  const report = useMemo(
-    () => prepareDailyWorkReportData(selectedDate, tasks),
-    [tasks, selectedDate]
+  const selectedDesigner = designerId
+    ? designers.find((d) => d.id === designerId) ?? null
+    : null;
+
+  const options = useMemo<WorkReportOptions>(
+    () => ({
+      startDate,
+      endDate,
+      designerId: designerId || null,
+      designerName: selectedDesigner?.name ?? null,
+    }),
+    [startDate, endDate, designerId, selectedDesigner]
   );
+
+  const report = useMemo(
+    () => prepareDailyWorkReportData(options, tasks),
+    [tasks, options]
+  );
+
+  // Active designers first (as given), then inactive ones.
+  const sortedDesigners = useMemo(
+    () => [
+      ...designers.filter((d) => d.is_active),
+      ...designers.filter((d) => !d.is_active),
+    ],
+    [designers]
+  );
+
+  function handlePresetChange(value: RangePreset) {
+    setPreset(value);
+    if (value !== "custom") {
+      const range = getPresetRange(value);
+      setStartDate(range.start);
+      setEndDate(range.end);
+    }
+  }
+
+  function handleStartChange(value: string) {
+    setPreset("custom");
+    setStartDate(value);
+    if (value && endDate && value > endDate) setEndDate(value);
+  }
+
+  function handleEndChange(value: string) {
+    setPreset("custom");
+    setEndDate(value);
+    if (value && startDate && value < startDate) setStartDate(value);
+  }
+
+  const datesValid = Boolean(startDate && endDate);
 
   async function handleExport(e: React.FormEvent) {
     e.preventDefault();
-    if (!selectedDate) {
-      onError("Please select a date to export.");
+    if (!datesValid) {
+      onError("Please select a start and end date to export.");
       return;
     }
 
@@ -73,12 +192,13 @@ export function ExportDailyReportModal({
         "@/lib/pdf/daily-work-report"
       );
       const result = await generateDailyWorkReportPdf({
-        selectedDate,
+        options,
         tasks,
       });
 
       onExported({
-        selectedDate,
+        periodLabel: report.formattedDate,
+        designerName: report.designerName,
         exportedCount: result.exportedCount,
         filename: result.filename,
       });
@@ -92,14 +212,14 @@ export function ExportDailyReportModal({
   }
 
   async function handleOpenPdfTab() {
-    if (!selectedDate) return;
+    if (!datesValid) return;
     setOpeningTab(true);
     try {
       const { createDailyWorkReportPdfBlobUrl } = await import(
         "@/lib/pdf/daily-work-report"
       );
       const { blobUrl } = await createDailyWorkReportPdfBlobUrl({
-        selectedDate,
+        options,
         tasks,
       });
       window.open(blobUrl, "_blank", "noopener,noreferrer");
@@ -133,14 +253,11 @@ export function ExportDailyReportModal({
               id="export-pdf-title"
               className="text-base font-semibold text-slate-900"
             >
-              Export Daily Work Report (PDF)
+              Export Work Report (PDF)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Select a date to preview the{" "}
-              <span className="font-medium text-slate-700">
-                DAILY WORK REPORT
-              </span>{" "}
-              before downloading.
+              Choose a period and designer to preview the report before
+              downloading.
             </p>
           </div>
           <button
@@ -160,27 +277,99 @@ export function ExportDailyReportModal({
         >
           {/* Controls & Summary */}
           <div className="px-5 sm:px-6 py-4 border-b border-slate-200 bg-slate-50/60 space-y-3 shrink-0">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-              <div className="sm:w-64">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div>
                 <label
-                  htmlFor="export-report-date"
+                  htmlFor="export-report-designer"
                   className="block text-xs font-medium text-slate-700 mb-1.5"
                 >
-                  Select Report Date
+                  Designer
                 </label>
                 <div className="relative">
-                  <Calendar className="h-4 w-4 text-slate-400 pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    id="export-report-date"
-                    type="date"
-                    required
-                    value={selectedDate}
-                    onChange={(e) => setSelectedDate(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                  />
+                  <User className="h-4 w-4 text-slate-400 pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />
+                  <select
+                    id="export-report-designer"
+                    value={designerId}
+                    onChange={(e) => setDesignerId(e.target.value)}
+                    className={`${FIELD_CLASS} pl-9`}
+                  >
+                    <option value="">All designers</option>
+                    {sortedDesigners.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name}
+                        {d.is_active ? "" : " (inactive)"}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
+              <div>
+                <label
+                  htmlFor="export-report-preset"
+                  className="block text-xs font-medium text-slate-700 mb-1.5"
+                >
+                  Period
+                </label>
+                <div className="relative">
+                  <Calendar className="h-4 w-4 text-slate-400 pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />
+                  <select
+                    id="export-report-preset"
+                    value={preset}
+                    onChange={(e) =>
+                      handlePresetChange(e.target.value as RangePreset)
+                    }
+                    className={`${FIELD_CLASS} pl-9`}
+                  >
+                    {RANGE_PRESETS.map((p) => (
+                      <option key={p.value} value={p.value}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="export-report-start"
+                  className="block text-xs font-medium text-slate-700 mb-1.5"
+                >
+                  From
+                </label>
+                <input
+                  id="export-report-start"
+                  type="date"
+                  required
+                  value={startDate}
+                  onChange={(e) => handleStartChange(e.target.value)}
+                  className={`${FIELD_CLASS} px-3`}
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="export-report-end"
+                  className="block text-xs font-medium text-slate-700 mb-1.5"
+                >
+                  To
+                </label>
+                <input
+                  id="export-report-end"
+                  type="date"
+                  required
+                  value={endDate}
+                  min={startDate || undefined}
+                  onChange={(e) => handleEndChange(e.target.value)}
+                  className={`${FIELD_CLASS} px-3`}
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] text-slate-500">
+                Tip: set the same From and To date for a single-day report.
+              </p>
               <div className="flex flex-wrap items-center gap-1.5">
                 {report.countsByPriority.map(({ priority, count }) => (
                   <div
@@ -197,7 +386,8 @@ export function ExportDailyReportModal({
             {report.pendingExcludedCount > 0 ? (
               <p className="text-[11px] text-slate-500">
                 Note: {report.pendingExcludedCount} pending task
-                {report.pendingExcludedCount === 1 ? "" : "s"} on this date{" "}
+                {report.pendingExcludedCount === 1 ? "" : "s"}{" "}
+                {report.isRange ? "in this period" : "on this date"}{" "}
                 {report.pendingExcludedCount === 1 ? "is" : "are"} excluded from
                 the completed work report.
               </p>
@@ -223,11 +413,16 @@ export function ExportDailyReportModal({
             <div className="mx-auto bg-white border border-slate-200 rounded-xl shadow-sm p-5 sm:p-8 text-slate-900">
               <div className="text-center pb-3 border-b border-slate-200">
                 <h3 className="text-base sm:text-lg font-bold tracking-tight text-slate-900">
-                  DAILY WORK REPORT
+                  {report.title}
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-600 mt-1">
                   {report.formattedDate}
                 </p>
+                {report.designerName ? (
+                  <p className="text-xs sm:text-sm font-semibold text-slate-700 mt-1">
+                    Designer: {report.designerName}
+                  </p>
+                ) : null}
               </div>
 
               <div className="mt-3 mb-4 space-y-1">
@@ -235,8 +430,12 @@ export function ExportDailyReportModal({
                   Completed Tasks: {report.completedTasks.length}
                   <span className="mx-2 text-slate-300">•</span>
                   Items Delivered: {report.totalItems}
-                  <span className="mx-2 text-slate-300">•</span>
-                  Designers: {report.designerGroups.length}
+                  {report.designerName ? null : (
+                    <>
+                      <span className="mx-2 text-slate-300">•</span>
+                      Designers: {report.designerGroups.length}
+                    </>
+                  )}
                 </p>
                 <p className="text-[10px] sm:text-[11px] text-slate-500">
                   {report.countsByPriority
@@ -255,6 +454,11 @@ export function ExportDailyReportModal({
                       <th className="py-2 px-3 w-40 border-r border-indigo-500/40">
                         Designer
                       </th>
+                      {report.isRange ? (
+                        <th className="py-2 px-3 w-24 text-center border-r border-indigo-500/40">
+                          Date
+                        </th>
+                      ) : null}
                       <th className="py-2 px-3 border-r border-indigo-500/40">
                         Completed Task
                       </th>
@@ -270,8 +474,14 @@ export function ExportDailyReportModal({
                         <td className="py-4 px-3 text-slate-400 border-t border-l border-slate-200">
                           —
                         </td>
+                        {report.isRange ? (
+                          <td className="py-4 px-3 text-center text-slate-400 border-t border-l border-slate-200">
+                            —
+                          </td>
+                        ) : null}
                         <td className="py-4 px-3 text-slate-500 border-t border-l border-slate-200">
-                          No completed tasks recorded for this date.
+                          No completed tasks recorded for{" "}
+                          {report.isRange ? "this period" : "this date"}.
                         </td>
                         <td className="py-4 px-3 text-center text-slate-400 border-t border-l border-slate-200">
                           —
@@ -301,6 +511,11 @@ export function ExportDailyReportModal({
                               </>
                             ) : null}
 
+                            {report.isRange ? (
+                              <td className="py-2.5 px-3 text-center text-slate-600 whitespace-nowrap border-t border-l border-slate-200">
+                                {formatTaskRowDate(task, report)}
+                              </td>
+                            ) : null}
                             <td className="py-2.5 px-3 text-slate-800 border-t border-l border-slate-200 leading-snug">
                               {formatTaskDescriptionWithCount(task)}
                             </td>
@@ -325,7 +540,7 @@ export function ExportDailyReportModal({
           <div className="flex flex-wrap items-center justify-between gap-2.5 px-5 sm:px-6 py-4 border-t border-slate-200 bg-white shrink-0">
             <button
               type="button"
-              disabled={openingTab || exporting}
+              disabled={openingTab || exporting || !datesValid}
               onClick={handleOpenPdfTab}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
             >

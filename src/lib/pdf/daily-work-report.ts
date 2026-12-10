@@ -1,4 +1,4 @@
-import type { RowInput } from "jspdf-autotable";
+import type { RowInput, Styles } from "jspdf-autotable";
 import {
   TASK_PRIORITIES,
   getItemCount,
@@ -6,14 +6,43 @@ import {
   type TaskPriority,
 } from "@/lib/types";
 
-export function formatReportDate(dateStr: string): string {
+function parseDateString(dateStr: string): Date | null {
   const [y, m, d] = dateStr.split("-").map(Number);
-  if (!y || !m || !d) return dateStr;
-  return new Date(y, m - 1, d).toLocaleDateString("en-US", {
+  if (!y || !m || !d) return null;
+  return new Date(y, m - 1, d);
+}
+
+export function formatReportDate(dateStr: string): string {
+  const date = parseDateString(dateStr);
+  if (!date) return dateStr;
+  return date.toLocaleDateString("en-US", {
     weekday: "long",
     year: "numeric",
     month: "long",
     day: "numeric",
+  });
+}
+
+/** "Monday, December 1, 2026" for one day, "Dec 1, 2026 – Dec 10, 2026" for a range. */
+export function formatReportRange(startDate: string, endDate: string): string {
+  if (startDate === endDate) return formatReportDate(startDate);
+  const fmt = (s: string) =>
+    parseDateString(s)?.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }) ?? s;
+  return `${fmt(startDate)} – ${fmt(endDate)}`;
+}
+
+/** Short date for table cells, e.g. "Dec 3"; includes the year when the range crosses years. */
+function formatShortDate(dateStr: string, includeYear: boolean): string {
+  const date = parseDateString(dateStr);
+  if (!date) return dateStr;
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    ...(includeYear ? { year: "numeric" } : {}),
   });
 }
 
@@ -34,13 +63,31 @@ const PRIORITY_BADGE_COLORS: Record<
   Routine: { fill: [241, 245, 249], text: [71, 85, 105] },
 };
 
+export interface WorkReportOptions {
+  /** Inclusive start date, YYYY-MM-DD. */
+  startDate: string;
+  /** Inclusive end date, YYYY-MM-DD. Equal to startDate for a single-day report. */
+  endDate: string;
+  /** Restrict the report to one designer; null for all designers. */
+  designerId: string | null;
+  /** Display name of the selected designer (used in the title and filename). */
+  designerName?: string | null;
+}
+
 export interface DailyReportDesignerGroup {
   designerName: string;
   tasks: TaskItem[];
 }
 
 export interface DailyReportData {
-  selectedDate: string;
+  startDate: string;
+  endDate: string;
+  isRange: boolean;
+  /** Includes the year in per-row dates when the range spans more than one year. */
+  showYearInRows: boolean;
+  designerId: string | null;
+  designerName: string | null;
+  title: string;
   formattedDate: string;
   completedTasks: TaskItem[];
   pendingExcludedCount: number;
@@ -56,17 +103,37 @@ export function formatTaskDescriptionWithCount(task: TaskItem): string {
   return count > 1 ? `${task.description} (x${count})` : task.description;
 }
 
+export function formatTaskRowDate(task: TaskItem, data: DailyReportData): string {
+  return formatShortDate(task.assigned_date, data.showYearInRows);
+}
+
 export function prepareDailyWorkReportData(
-  selectedDate: string,
+  options: WorkReportOptions,
   tasks: TaskItem[]
 ): DailyReportData {
-  const tasksOnDate = tasks.filter((t) => t.assigned_date === selectedDate);
-  const completedTasks = tasksOnDate
+  // Tolerate a reversed range by swapping the ends.
+  const [startDate, endDate] =
+    options.startDate <= options.endDate
+      ? [options.startDate, options.endDate]
+      : [options.endDate, options.startDate];
+  const { designerId } = options;
+  const isRange = startDate !== endDate;
+
+  const tasksInScope = tasks.filter(
+    (t) =>
+      t.assigned_date >= startDate &&
+      t.assigned_date <= endDate &&
+      (!designerId || t.designer_id === designerId)
+  );
+  const completedTasks = tasksInScope
     .filter((t) => t.is_completed)
     .sort((a, b) => {
       const nameA = (a.designer?.name ?? "Unknown Designer").toLowerCase();
       const nameB = (b.designer?.name ?? "Unknown Designer").toLowerCase();
       if (nameA !== nameB) return nameA.localeCompare(nameB);
+      if (a.assigned_date !== b.assigned_date) {
+        return a.assigned_date.localeCompare(b.assigned_date);
+      }
       return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
     });
 
@@ -90,23 +157,53 @@ export function prepareDailyWorkReportData(
     count: completedTasks.filter((t) => t.priority === priority).length,
   }));
 
+  const designerName = designerId
+    ? options.designerName ??
+      tasksInScope.find((t) => t.designer?.name)?.designer?.name ??
+      "Unknown Designer"
+    : null;
+
   return {
-    selectedDate,
-    formattedDate: formatReportDate(selectedDate),
+    startDate,
+    endDate,
+    isRange,
+    showYearInRows: startDate.slice(0, 4) !== endDate.slice(0, 4),
+    designerId,
+    designerName,
+    title: isRange ? "WORK REPORT" : "DAILY WORK REPORT",
+    formattedDate: formatReportRange(startDate, endDate),
     completedTasks,
-    pendingExcludedCount: tasksOnDate.length - completedTasks.length,
+    pendingExcludedCount: tasksInScope.length - completedTasks.length,
     designerGroups,
     countsByPriority,
     totalItems: completedTasks.reduce((sum, t) => sum + getItemCount(t), 0),
   };
 }
 
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function buildFilename(data: DailyReportData): string {
+  const parts = [data.isRange ? "work-report" : "daily-work-report"];
+  if (data.designerName) {
+    const slug = slugify(data.designerName);
+    if (slug) parts.push(slug);
+  }
+  parts.push(
+    data.isRange ? `${data.startDate}_to_${data.endDate}` : data.startDate
+  );
+  return `${parts.join("-")}.pdf`;
+}
+
 async function buildDailyWorkReportPdf(params: {
-  selectedDate: string;
+  options: WorkReportOptions;
   tasks: TaskItem[];
 }) {
-  const { selectedDate, tasks } = params;
-  const data = prepareDailyWorkReportData(selectedDate, tasks);
+  const data = prepareDailyWorkReportData(params.options, params.tasks);
 
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([
     import("jspdf"),
@@ -123,13 +220,13 @@ async function buildDailyWorkReportPdf(params: {
   const pageHeight = doc.internal.pageSize.getHeight();
   const marginX = 40;
 
-  // Top centered title: "DAILY WORK REPORT"
+  // Top centered title
   doc.setFont("helvetica", "bold");
   doc.setFontSize(18);
   doc.setTextColor(15, 23, 42);
-  doc.text("DAILY WORK REPORT", pageWidth / 2, 52, { align: "center" });
+  doc.text(data.title, pageWidth / 2, 52, { align: "center" });
 
-  // Selected date centered directly below the title
+  // Date (or date range) centered directly below the title
   doc.setFont("helvetica", "normal");
   doc.setFontSize(11);
   doc.setTextColor(71, 85, 105);
@@ -137,34 +234,60 @@ async function buildDailyWorkReportPdf(params: {
     align: "center",
   });
 
+  let y = 72;
+  if (data.designerName) {
+    y += 16;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10.5);
+    doc.setTextColor(51, 65, 85);
+    doc.text(`Designer: ${data.designerName}`, pageWidth / 2, y, {
+      align: "center",
+    });
+  }
+
   // Subtle divider line
+  y += 14;
   doc.setDrawColor(226, 232, 240);
   doc.setLineWidth(1);
-  doc.line(marginX, 86, pageWidth - marginX, 86);
+  doc.line(marginX, y, pageWidth - marginX, y);
 
   // Summary counts
   const priorityCountsLine = data.countsByPriority
     .map(({ priority, count }) => `${priority}: ${count}`)
     .join("   |   ");
 
+  const summaryParts = [
+    `Completed Tasks: ${data.completedTasks.length}`,
+    `Items Delivered: ${data.totalItems}`,
+  ];
+  if (!data.designerName) {
+    summaryParts.push(`Designers: ${data.designerGroups.length}`);
+  }
+
+  y += 20;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9.5);
   doc.setTextColor(51, 65, 85);
-  doc.text(
-    `Completed Tasks: ${data.completedTasks.length}     •     Items Delivered: ${data.totalItems}     •     Designers: ${data.designerGroups.length}`,
-    marginX,
-    106
-  );
+  doc.text(summaryParts.join("     •     "), marginX, y);
 
+  y += 16;
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   doc.setTextColor(100, 116, 139);
-  doc.text(priorityCountsLine, marginX, 122);
+  doc.text(priorityCountsLine, marginX, y);
 
+  const showDate = data.isRange;
+  const emptyMessage = data.isRange
+    ? "No completed tasks recorded for this period."
+    : "No completed tasks recorded for this date.";
   const tableBody: RowInput[] = [];
 
   if (data.designerGroups.length === 0) {
-    tableBody.push(["—", "—", "No completed tasks recorded for this date.", "—"]);
+    tableBody.push(
+      showDate
+        ? ["—", "—", "—", emptyMessage, "—"]
+        : ["—", "—", emptyMessage, "—"]
+    );
   } else {
     data.designerGroups.forEach((group, groupIndex) => {
       const span = group.tasks.length;
@@ -173,6 +296,10 @@ async function buildDailyWorkReportPdf(params: {
 
       group.tasks.forEach((task, taskIdx) => {
         const badge = PRIORITY_BADGE_COLORS[task.priority];
+        const dateCell = {
+          content: formatTaskRowDate(task, data),
+          styles: { fillColor: groupBg, halign: "center" as const },
+        };
         const taskCell = {
           content: formatTaskDescriptionWithCount(task),
           styles: { fillColor: groupBg },
@@ -186,6 +313,9 @@ async function buildDailyWorkReportPdf(params: {
             halign: "center" as const,
           },
         };
+        const rowCells = showDate
+          ? [dateCell, taskCell, categoryCell]
+          : [taskCell, categoryCell];
 
         if (taskIdx === 0) {
           tableBody.push([
@@ -207,21 +337,41 @@ async function buildDailyWorkReportPdf(params: {
                 fillColor: groupBg,
               },
             },
-            taskCell,
-            categoryCell,
+            ...rowCells,
           ]);
         } else {
-          tableBody.push([taskCell, categoryCell]);
+          tableBody.push(rowCells);
         }
       });
     });
   }
 
+  const head = showDate
+    ? [["#", "Designer", "Date", "Completed Task", "Category"]]
+    : [["#", "Designer", "Completed Task", "Category"]];
+  const columnStyles: Record<string, Partial<Styles>> = showDate
+    ? {
+        0: { cellWidth: 28, halign: "center" as const },
+        1: { cellWidth: 105, fontStyle: "bold" as const },
+        2: {
+          cellWidth: data.showYearInRows ? 78 : 56,
+          halign: "center" as const,
+        },
+        3: { cellWidth: "auto" as const },
+        4: { cellWidth: 72, halign: "center" as const, fontStyle: "bold" as const },
+      }
+    : {
+        0: { cellWidth: 28, halign: "center" as const },
+        1: { cellWidth: 120, fontStyle: "bold" as const },
+        2: { cellWidth: "auto" as const },
+        3: { cellWidth: 78, halign: "center" as const, fontStyle: "bold" as const },
+      };
+
   autoTable(doc, {
-    startY: 138,
+    startY: y + 16,
     margin: { left: marginX, right: marginX, bottom: 52 },
     rowPageBreak: "avoid",
-    head: [["#", "Designer", "Completed Task", "Category"]],
+    head,
     body: tableBody,
     theme: "grid",
     headStyles: {
@@ -242,12 +392,7 @@ async function buildDailyWorkReportPdf(params: {
       lineWidth: 0.75,
       overflow: "linebreak",
     },
-    columnStyles: {
-      0: { cellWidth: 28, halign: "center" },
-      1: { cellWidth: 120, fontStyle: "bold" },
-      2: { cellWidth: "auto" },
-      3: { cellWidth: 78, halign: "center", fontStyle: "bold" },
-    },
+    columnStyles,
   });
 
   // Add page numbers & footer on every page
@@ -271,12 +416,12 @@ async function buildDailyWorkReportPdf(params: {
   return {
     doc,
     exportedCount: data.completedTasks.length,
-    filename: `daily-work-report-${selectedDate}.pdf`,
+    filename: buildFilename(data),
   };
 }
 
 export async function generateDailyWorkReportPdf(params: {
-  selectedDate: string;
+  options: WorkReportOptions;
   tasks: TaskItem[];
 }): Promise<{ exportedCount: number; filename: string }> {
   const { doc, exportedCount, filename } = await buildDailyWorkReportPdf(params);
@@ -285,7 +430,7 @@ export async function generateDailyWorkReportPdf(params: {
 }
 
 export async function createDailyWorkReportPdfBlobUrl(params: {
-  selectedDate: string;
+  options: WorkReportOptions;
   tasks: TaskItem[];
 }): Promise<{ blobUrl: string; exportedCount: number; filename: string }> {
   const { doc, exportedCount, filename } = await buildDailyWorkReportPdf(params);
