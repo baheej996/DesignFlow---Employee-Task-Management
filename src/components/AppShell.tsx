@@ -25,21 +25,30 @@ interface BeforeInstallPromptEvent extends Event {
 interface AppShellProps {
   managerName: string;
   managerEmail: string;
+  /** "designer" shows the read-only designer navigation. */
+  variant?: "manager" | "designer";
   children: React.ReactNode;
 }
 
-const NAV_ITEMS = [
+const MANAGER_NAV_ITEMS = [
   { href: "/", label: "Task Dashboard", icon: CheckSquare },
   { href: "/reports", label: "Reports", icon: BarChart3 },
   { href: "/performance", label: "Performance", icon: Trophy },
   { href: "/team", label: "Design Team", icon: Users },
 ];
 
+const DESIGNER_NAV_ITEMS = [
+  { href: "/", label: "My Tasks", icon: CheckSquare },
+];
+
 export function AppShell({
   managerName,
   managerEmail,
+  variant = "manager",
   children,
 }: AppShellProps) {
+  const NAV_ITEMS =
+    variant === "designer" ? DESIGNER_NAV_ITEMS : MANAGER_NAV_ITEMS;
   const pathname = usePathname();
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
@@ -87,7 +96,8 @@ export function AppShell({
     }
   }
 
-  const displayName = managerName || "Manager";
+  const displayName =
+    managerName || (variant === "designer" ? "Designer" : "Manager");
   const initial = displayName.trim().charAt(0).toUpperCase() || "M";
 
   function renderSidebarBody(isCompact: boolean, onNavigate?: () => void) {

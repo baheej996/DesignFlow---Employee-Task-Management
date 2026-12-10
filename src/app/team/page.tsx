@@ -27,6 +27,9 @@ async function TeamContent() {
     if (auth.reason === "unauthenticated") {
       redirect("/login");
     }
+    if (auth.reason === "designer") {
+      redirect("/");
+    }
     return (
       <PendingApprovalView email={auth.email} reason={auth.reason} />
     );

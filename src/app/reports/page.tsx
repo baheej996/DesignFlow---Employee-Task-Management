@@ -6,8 +6,8 @@ import { CategoryAnalytics } from "@/components/CategoryAnalytics";
 import { PageLoadingSkeleton } from "@/components/PageLoadingSkeleton";
 import { PendingApprovalView } from "@/components/PendingApprovalView";
 import { getAuthorizedManager } from "@/lib/auth/require-manager";
-import { TASK_SELECT } from "@/lib/tasks/select";
-import type { Designer, TaskItem } from "@/lib/types";
+import { loadTasks } from "@/lib/tasks/load";
+import type { Designer } from "@/lib/types";
 
 export default function ReportsPage() {
   return (
@@ -28,28 +28,20 @@ async function ReportsContent() {
     if (auth.reason === "unauthenticated") {
       redirect("/login");
     }
+    if (auth.reason === "designer") {
+      redirect("/");
+    }
     return <PendingApprovalView email={auth.email} reason={auth.reason} />;
   }
 
-  const [tasksRes, designersRes] = await Promise.all([
-    auth.supabase
-      .from("tasks")
-      .select(TASK_SELECT)
-      .order("assigned_date", { ascending: false })
-      .order("created_at", { ascending: false }),
+  const [{ tasks }, designersRes] = await Promise.all([
+    loadTasks(auth.supabase),
     auth.supabase
       .from("designers")
       .select("*")
       .order("is_active", { ascending: false })
       .order("name", { ascending: true }),
   ]);
-
-  const tasks = (tasksRes.data ?? []).map((row) => ({
-    ...row,
-    designer: Array.isArray(row.designer)
-      ? row.designer[0] ?? null
-      : row.designer ?? null,
-  })) as TaskItem[];
 
   const designers = (designersRes.data ?? []) as Designer[];
 

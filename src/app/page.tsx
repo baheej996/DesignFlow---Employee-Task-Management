@@ -2,12 +2,19 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
+import { DesignerDashboard } from "@/components/DesignerDashboard";
 import { PageLoadingSkeleton } from "@/components/PageLoadingSkeleton";
 import { PendingApprovalView } from "@/components/PendingApprovalView";
 import { TasksDashboard } from "@/components/TasksDashboard";
 import { getAuthorizedManager } from "@/lib/auth/require-manager";
-import { TASK_SELECT } from "@/lib/tasks/select";
-import type { Designer, TaskItem } from "@/lib/types";
+import { REVIEW_EVENT_SELECT } from "@/lib/reviews/server";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
+import {
+  DASHBOARD_HISTORY_DAYS,
+  daysAgoDateString,
+  loadTasks,
+} from "@/lib/tasks/load";
+import type { Designer, ReviewEvent } from "@/lib/types";
 
 export default function HomePage() {
   return (
@@ -28,18 +35,50 @@ async function HomeContent() {
     if (auth.reason === "unauthenticated") {
       redirect("/login");
     }
+    if (auth.reason === "designer") {
+      // RLS limits both queries to this designer's own rows.
+      const [tasksRes, eventsRes] = await Promise.all([
+        loadTasks(auth.supabase, { designerId: auth.designer.id }),
+        fetchAllRows<Record<string, unknown>>(() =>
+          auth.supabase
+            .from("task_review_events")
+            .select(REVIEW_EVENT_SELECT)
+            .eq("designer_id", auth.designer.id)
+            .order("occurred_at", { ascending: true })
+            .order("id", { ascending: true })
+        ),
+      ]);
+
+      if (tasksRes.error) {
+        console.error("Failed to load designer tasks:", tasksRes.error);
+      }
+
+      return (
+        <AppShell
+          variant="designer"
+          managerName={auth.designer.name}
+          managerEmail={auth.email}
+        >
+          <DesignerDashboard
+            designer={auth.designer}
+            tasks={tasksRes.tasks}
+            events={eventsRes.error ? [] : (eventsRes.data as unknown as ReviewEvent[])}
+            loadError={tasksRes.error}
+          />
+        </AppShell>
+      );
+    }
     return (
       <PendingApprovalView email={auth.email} reason={auth.reason} />
     );
   }
 
+  // Load a recent window; older tasks are fetched on demand by the dashboard.
+  const historyStartDate = daysAgoDateString(DASHBOARD_HISTORY_DAYS);
+
   // Parallel server-side data fetch (no waterfalls)
   const [tasksRes, designersRes] = await Promise.all([
-    auth.supabase
-      .from("tasks")
-      .select(TASK_SELECT)
-      .order("assigned_date", { ascending: false })
-      .order("created_at", { ascending: false }),
+    loadTasks(auth.supabase, { from: historyStartDate }),
     auth.supabase
       .from("designers")
       .select("*")
@@ -47,8 +86,7 @@ async function HomeContent() {
       .order("name", { ascending: true }),
   ]);
 
-  const loadError =
-    tasksRes.error?.message || designersRes.error?.message || null;
+  const loadError = tasksRes.error || designersRes.error?.message || null;
 
   if (loadError) {
     console.error("Failed to load dashboard data:", {
@@ -56,13 +94,6 @@ async function HomeContent() {
       designersError: designersRes.error,
     });
   }
-
-  const tasks = (tasksRes.data ?? []).map((row) => ({
-    ...row,
-    designer: Array.isArray(row.designer)
-      ? row.designer[0] ?? null
-      : row.designer ?? null,
-  })) as TaskItem[];
 
   const designers = (designersRes.data ?? []) as Designer[];
 
@@ -72,9 +103,10 @@ async function HomeContent() {
       managerEmail={auth.manager.email || auth.email}
     >
       <TasksDashboard
-        initialTasks={tasks}
+        initialTasks={tasksRes.tasks}
         initialDesigners={designers}
         initialLoadError={loadError}
+        historyStartDate={historyStartDate}
       />
     </AppShell>
   );

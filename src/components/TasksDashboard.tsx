@@ -46,6 +46,16 @@ interface TasksDashboardProps {
   initialTasks: TaskItem[];
   initialDesigners: Designer[];
   initialLoadError?: string | null;
+  /** First assigned_date included in initialTasks (YYYY-MM-DD); omitted = full history. */
+  historyStartDate?: string | null;
+}
+
+function previousDay(dateStr: string) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const date = new Date(y, m - 1, d - 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
+    date.getDate()
+  ).padStart(2, "0")}`;
 }
 
 function formatDate(dateStr: string) {
@@ -62,16 +72,68 @@ export function TasksDashboard({
   initialTasks,
   initialDesigners,
   initialLoadError = null,
+  historyStartDate = null,
 }: TasksDashboardProps) {
   const router = useRouter();
   const [tasks, setTasks] = useState<TaskItem[]>(initialTasks);
   const [prevInitialTasks, setPrevInitialTasks] = useState<TaskItem[]>(initialTasks);
+  // Earliest date currently loaded; null once the full history is loaded.
+  const [loadedFrom, setLoadedFrom] = useState<string | null>(historyStartDate);
+  const [loadingHistory, setLoadingHistory] = useState(false);
   const designers = initialDesigners;
   const hasMountedRef = useRef(false);
 
   if (initialTasks !== prevInitialTasks) {
     setPrevInitialTasks(initialTasks);
-    setTasks(initialTasks);
+    if (loadedFrom === null && historyStartDate) {
+      // Full history was loaded on demand: refresh the recent window from the
+      // server and keep the older tasks we already have.
+      const freshIds = new Set(initialTasks.map((t) => t.id));
+      setTasks([
+        ...initialTasks,
+        ...tasks.filter(
+          (t) => t.assigned_date < historyStartDate && !freshIds.has(t.id)
+        ),
+      ]);
+    } else {
+      setTasks(initialTasks);
+    }
+  }
+
+  async function loadFullHistory() {
+    if (loadingHistory || loadedFrom === null) return;
+    setLoadingHistory(true);
+    try {
+      const response = await fetch(
+        `/api/tasks?to=${encodeURIComponent(previousDay(loadedFrom))}`
+      );
+      const payload = (await response.json()) as {
+        tasks?: TaskItem[];
+        error?: string;
+      };
+      if (!response.ok || !payload.tasks) {
+        throw new Error(payload.error || "Failed to load older tasks.");
+      }
+      const older = payload.tasks;
+      setTasks((prev) => {
+        const ids = new Set(prev.map((t) => t.id));
+        return [...prev, ...older.filter((t) => !ids.has(t.id))];
+      });
+      setLoadedFrom(null);
+      showToast({
+        tone: "info",
+        title: "Full History Loaded",
+        detail: `Loaded ${older.length} older task${older.length === 1 ? "" : "s"}.`,
+      });
+    } catch (err) {
+      showToast({
+        tone: "error",
+        title: "Couldn't Load Older Tasks",
+        detail: err instanceof Error ? err.message : "Please try again.",
+      });
+    } finally {
+      setLoadingHistory(false);
+    }
   }
 
   // Re-sync when restored from Next.js <Activity> cache or browser bfcache
@@ -465,6 +527,31 @@ export function TasksDashboard({
           </p>
         </button>
       </div>
+
+      {loadedFrom ? (
+        <div
+          className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-xs ${
+            dateFilter && dateFilter < loadedFrom
+              ? "border-amber-200 bg-amber-50 text-amber-900"
+              : "border-slate-200 bg-white text-slate-600"
+          }`}
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <Info className="h-3.5 w-3.5 shrink-0" />
+            {dateFilter && dateFilter < loadedFrom
+              ? `The date you picked is before ${formatDate(loadedFrom)}. Load older tasks to see it.`
+              : `Showing tasks from ${formatDate(loadedFrom)} onward.`}
+          </span>
+          <button
+            type="button"
+            disabled={loadingHistory}
+            onClick={loadFullHistory}
+            className="self-start sm:self-auto rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+          >
+            {loadingHistory ? "Loading..." : "Load older tasks"}
+          </button>
+        </div>
+      ) : null}
 
       {/* Filters & Task Table */}
       <section className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
@@ -1019,6 +1106,7 @@ export function TasksDashboard({
       {isExportModalOpen ? (
         <ExportDailyReportModal
           tasks={tasks}
+          loadedFrom={loadedFrom}
           designers={designers}
           onClose={() => setIsExportModalOpen(false)}
           onExported={({ periodLabel, designerName, exportedCount, filename }) => {

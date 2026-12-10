@@ -10,10 +10,10 @@ import {
   isMissingReviewSchema,
   loadPerformanceSettings,
   MIGRATION_HINT,
-  normalizeTask,
   REVIEW_EVENT_SELECT,
 } from "@/lib/reviews/server";
-import { TASK_SELECT } from "@/lib/tasks/select";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
+import { loadTasks } from "@/lib/tasks/load";
 import type { Designer, ReviewEvent } from "@/lib/types";
 
 export default function PerformancePage() {
@@ -35,23 +35,26 @@ async function PerformanceContent() {
     if (auth.reason === "unauthenticated") {
       redirect("/login");
     }
+    if (auth.reason === "designer") {
+      redirect("/");
+    }
     return <PendingApprovalView email={auth.email} reason={auth.reason} />;
   }
 
   const [tasksRes, designersRes, eventsRes, settingsRes] = await Promise.all([
-    auth.supabase
-      .from("tasks")
-      .select(TASK_SELECT)
-      .order("assigned_date", { ascending: false }),
+    loadTasks(auth.supabase),
     auth.supabase
       .from("designers")
       .select("*")
       .order("is_active", { ascending: false })
       .order("name", { ascending: true }),
-    auth.supabase
-      .from("task_review_events")
-      .select(REVIEW_EVENT_SELECT)
-      .order("occurred_at", { ascending: true }),
+    fetchAllRows<Record<string, unknown>>(() =>
+      auth.supabase
+        .from("task_review_events")
+        .select(REVIEW_EVENT_SELECT)
+        .order("occurred_at", { ascending: true })
+        .order("id", { ascending: true })
+    ),
     loadPerformanceSettings(auth.supabase),
   ]);
 
@@ -59,7 +62,7 @@ async function PerformanceContent() {
     ? isMissingReviewSchema(eventsRes.error)
       ? MIGRATION_HINT
       : eventsRes.error.message
-    : tasksRes.error?.message || designersRes.error?.message || null;
+    : tasksRes.error || designersRes.error?.message || null;
 
   return (
     <AppShell
@@ -67,11 +70,9 @@ async function PerformanceContent() {
       managerEmail={auth.manager.email || auth.email}
     >
       <PerformanceReport
-        tasks={(tasksRes.data ?? []).map((row) =>
-          normalizeTask(row as Record<string, unknown>)
-        )}
+        tasks={tasksRes.tasks}
         designers={(designersRes.data ?? []) as Designer[]}
-        events={(eventsRes.data ?? []) as ReviewEvent[]}
+        events={eventsRes.data as unknown as ReviewEvent[]}
         settings={settingsRes.settings}
         loadError={loadError}
       />

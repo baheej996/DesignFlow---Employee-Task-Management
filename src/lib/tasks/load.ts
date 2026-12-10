@@ -1,0 +1,51 @@
+import type { createClient } from "@/lib/supabase/server";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
+import { normalizeTask } from "@/lib/reviews/server";
+import { TASK_SELECT } from "@/lib/tasks/select";
+import type { TaskItem } from "@/lib/types";
+
+type ServerSupabase = Awaited<ReturnType<typeof createClient>>;
+
+/** How many days of history the task dashboard loads up front. */
+export const DASHBOARD_HISTORY_DAYS = 90;
+
+const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+export function isDateString(value: unknown): value is string {
+  return typeof value === "string" && DATE_REGEX.test(value);
+}
+
+/** YYYY-MM-DD for `days` days before today (server local time). */
+export function daysAgoDateString(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+/**
+ * Loads tasks newest first, paging past Supabase's 1,000-row limit.
+ * `from` / `to` are inclusive YYYY-MM-DD bounds on assigned_date.
+ */
+export async function loadTasks(
+  supabase: ServerSupabase,
+  filters: { from?: string | null; to?: string | null; designerId?: string | null } = {}
+): Promise<{ tasks: TaskItem[]; error: string | null }> {
+  const { data, error } = await fetchAllRows<Record<string, unknown>>(() => {
+    let query = supabase.from("tasks").select(TASK_SELECT);
+    if (filters.from) query = query.gte("assigned_date", filters.from);
+    if (filters.to) query = query.lte("assigned_date", filters.to);
+    if (filters.designerId) query = query.eq("designer_id", filters.designerId);
+    return query
+      .order("assigned_date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: true });
+  });
+
+  return {
+    tasks: data.map((row) => normalizeTask(row)),
+    error: error?.message ?? null,
+  };
+}

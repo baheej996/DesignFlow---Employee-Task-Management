@@ -359,6 +359,10 @@ export function TeamManager({
               placeholder="elena@company.com"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
+            <p className="mt-1 text-[11px] text-slate-500">
+              The designer can sign up with this email to see their own tasks
+              (read-only).
+            </p>
           </div>
 
           <div>

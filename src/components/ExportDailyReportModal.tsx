@@ -13,6 +13,8 @@ import type { Designer, TaskItem, TaskPriority } from "@/lib/types";
 
 interface ExportDailyReportModalProps {
   tasks: TaskItem[];
+  /** Earliest date present in `tasks`; null when the full history is loaded. */
+  loadedFrom?: string | null;
   designers: Designer[];
   onClose: () => void;
   onExported: (info: {
@@ -101,7 +103,8 @@ const PREVIEW_CATEGORY_CELL: Record<TaskPriority, string> = {
 };
 
 export function ExportDailyReportModal({
-  tasks,
+  tasks: localTasks,
+  loadedFrom = null,
   designers,
   onClose,
   onExported,
@@ -142,6 +145,60 @@ export function ExportDailyReportModal({
     [startDate, endDate, designerId, selectedDesigner]
   );
 
+  // Ranges reaching back before the dashboard's loaded window are fetched
+  // from the server so the report is never missing older tasks.
+  const rangeStart = startDate <= endDate ? startDate : endDate;
+  const rangeEnd = startDate <= endDate ? endDate : startDate;
+  const needsServer = Boolean(
+    loadedFrom && startDate && endDate && rangeStart < loadedFrom
+  );
+  const rangeKey = `${rangeStart}|${rangeEnd}`;
+  const [remote, setRemote] = useState<{
+    key: string;
+    tasks: TaskItem[] | null;
+    error: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!needsServer) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch(
+          `/api/tasks?from=${rangeStart}&to=${rangeEnd}`,
+          { signal: controller.signal }
+        );
+        const payload = (await response.json()) as {
+          tasks?: TaskItem[];
+          error?: string;
+        };
+        if (!response.ok || !payload.tasks) {
+          throw new Error(payload.error || "Failed to load tasks for this period.");
+        }
+        setRemote({ key: rangeKey, tasks: payload.tasks, error: null });
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setRemote({
+          key: rangeKey,
+          tasks: null,
+          error: err instanceof Error ? err.message : "Failed to load tasks.",
+        });
+      }
+    }, 250);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [needsServer, rangeKey, rangeStart, rangeEnd]);
+
+  const remoteForRange = remote?.key === rangeKey ? remote : null;
+  const tasks = useMemo<TaskItem[]>(
+    () => (needsServer ? remoteForRange?.tasks ?? [] : localTasks),
+    [needsServer, remoteForRange, localTasks]
+  );
+  const loadingRemote = needsServer && !remoteForRange;
+  const remoteError = needsServer ? remoteForRange?.error ?? null : null;
+
   const report = useMemo(
     () => prepareDailyWorkReportData(options, tasks),
     [tasks, options]
@@ -177,12 +234,17 @@ export function ExportDailyReportModal({
     if (value && startDate && value < startDate) setStartDate(value);
   }
 
-  const datesValid = Boolean(startDate && endDate);
+  const datesValid = Boolean(startDate && endDate) && !loadingRemote && !remoteError;
 
   async function handleExport(e: React.FormEvent) {
     e.preventDefault();
     if (!datesValid) {
-      onError("Please select a start and end date to export.");
+      onError(
+        remoteError ??
+          (loadingRemote
+            ? "Still loading tasks for this period. Please wait a moment."
+            : "Please select a start and end date to export.")
+      );
       return;
     }
 
@@ -401,12 +463,20 @@ export function ExportDailyReportModal({
                 <Eye className="h-3.5 w-3.5" />
                 Live PDF Preview
               </span>
+              {loadingRemote ? (
+                <span className="text-[11px] text-slate-500">
+                  Loading tasks for this period...
+                </span>
+              ) : remoteError ? (
+                <span className="text-[11px] text-rose-600">{remoteError}</span>
+              ) : (
               <span className="text-[11px] text-slate-500">
                 {report.completedTasks.length} completed task
                 {report.completedTasks.length === 1 ? "" : "s"} •{" "}
                 {report.designerGroups.length} designer
                 {report.designerGroups.length === 1 ? "" : "s"}
               </span>
+              )}
             </div>
 
             {/* Simulated A4 Paper Sheet */}
@@ -559,7 +629,7 @@ export function ExportDailyReportModal({
               </button>
               <button
                 type="submit"
-                disabled={exporting}
+                disabled={exporting || !datesValid}
                 className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-xs sm:text-sm font-medium text-white shadow-xs hover:bg-indigo-700 disabled:opacity-50 transition-colors cursor-pointer"
               >
                 <FileDown className="h-4 w-4" />

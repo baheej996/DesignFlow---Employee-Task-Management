@@ -48,7 +48,7 @@ export default function LoginPage() {
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              Manager Sign In
+              Sign In
             </button>
             <button
               type="button"
@@ -117,7 +117,7 @@ export default function LoginPage() {
                   type="email"
                   required
                   autoComplete="email"
-                  placeholder="manager@company.com"
+                  placeholder="you@company.com"
                   className="w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 />
               </div>
@@ -161,7 +161,7 @@ export default function LoginPage() {
                     : "Creating account..."
                   : mode === "signin"
                   ? "Sign In to Dashboard"
-                  : "Create Manager Account"}
+                  : "Create Account"}
               </span>
               <ArrowRight className="h-4 w-4" />
             </button>
@@ -169,8 +169,8 @@ export default function LoginPage() {
 
           <p className="mt-5 text-xs text-slate-500 leading-relaxed text-center">
             {mode === "signup"
-              ? "The first account created becomes the active Manager automatically. Additional accounts require approval from an active Manager."
-              : "Protected internal workspace. Authenticated managers only."}
+              ? "Designers: sign up with the email your manager saved on your profile to see your tasks. Manager accounts need approval from an active Manager."
+              : "Protected internal workspace for managers and designers."}
           </p>
         </div>
       </div>

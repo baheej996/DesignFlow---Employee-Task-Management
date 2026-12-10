@@ -1,6 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { getSupabaseEnv } from "@/lib/supabase/env";
-import type { ManagerProfile } from "@/lib/types";
+import type { Designer, ManagerProfile } from "@/lib/types";
+
+type ServerSupabase = Awaited<ReturnType<typeof createClient>>;
 
 export type ManagerAuthResult =
   | {
@@ -8,7 +10,16 @@ export type ManagerAuthResult =
       userId: string;
       email: string;
       manager: ManagerProfile;
-      supabase: Awaited<ReturnType<typeof createClient>>;
+      supabase: ServerSupabase;
+    }
+  | {
+      /** Signed in as a designer (email matches an active designer profile): read-only self-view. */
+      authorized: false;
+      reason: "designer";
+      userId: string;
+      email: string;
+      designer: Designer;
+      supabase: ServerSupabase;
     }
   | {
       authorized: false;
@@ -20,6 +31,25 @@ export type ManagerAuthResult =
       userId?: string;
       email?: string;
     };
+
+/**
+ * RLS (migration 0005) only lets a non-manager read the designer row whose
+ * email matches their confirmed sign-in email, so any row returned is theirs.
+ */
+async function findOwnDesigner(
+  supabase: ServerSupabase
+): Promise<Designer | null> {
+  // Only called for users who are not active managers, so RLS restricts this
+  // to at most the caller's own designer row.
+  const { data, error } = await supabase
+    .from("designers")
+    .select("*")
+    .eq("is_active", true)
+    .limit(1)
+    .maybeSingle();
+  if (error || !data) return null;
+  return data as Designer;
+}
 
 export async function getAuthorizedManager(): Promise<ManagerAuthResult> {
   if (!getSupabaseEnv().isConfigured) {
@@ -43,6 +73,20 @@ export async function getAuthorizedManager(): Promise<ManagerAuthResult> {
     .select("user_id, email, full_name, is_active, created_at")
     .eq("user_id", userId)
     .maybeSingle();
+
+  if (managerError || !manager || !manager.is_active) {
+    const designer = await findOwnDesigner(supabase);
+    if (designer) {
+      return {
+        authorized: false,
+        reason: "designer",
+        userId,
+        email,
+        designer,
+        supabase,
+      };
+    }
+  }
 
   if (managerError || !manager) {
     return {

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getAuthorizedManager } from "@/lib/auth/require-manager";
 import { TASK_SELECT } from "@/lib/tasks/select";
+import { isDateString, loadTasks } from "@/lib/tasks/load";
 import {
   MAX_ITEM_COUNT,
   TASK_PRIORITIES,
@@ -11,7 +12,12 @@ import {
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export async function GET() {
+/**
+ * Lists tasks newest first. Optional query params (all inclusive):
+ *   from=YYYY-MM-DD, to=YYYY-MM-DD, designerId=<uuid>
+ * With no params, returns every task.
+ */
+export async function GET(request: NextRequest) {
   const auth = await getAuthorizedManager();
   if (!auth.authorized) {
     return NextResponse.json(
@@ -20,17 +26,32 @@ export async function GET() {
     );
   }
 
-  const { data, error } = await auth.supabase
-    .from("tasks")
-    .select(TASK_SELECT)
-    .order("assigned_date", { ascending: false })
-    .order("created_at", { ascending: false });
+  const params = request.nextUrl.searchParams;
+  const from = params.get("from");
+  const to = params.get("to");
+  const designerId = params.get("designerId");
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  if ((from && !isDateString(from)) || (to && !isDateString(to))) {
+    return NextResponse.json(
+      { error: "from and to must be dates in YYYY-MM-DD format." },
+      { status: 400 }
+    );
+  }
+  if (designerId && !UUID_REGEX.test(designerId)) {
+    return NextResponse.json({ error: "Invalid designerId." }, { status: 400 });
   }
 
-  return NextResponse.json({ tasks: data ?? [] });
+  const { tasks, error } = await loadTasks(auth.supabase, {
+    from,
+    to,
+    designerId,
+  });
+
+  if (error) {
+    return NextResponse.json({ error }, { status: 500 });
+  }
+
+  return NextResponse.json({ tasks });
 }
 
 export async function POST(request: NextRequest) {
