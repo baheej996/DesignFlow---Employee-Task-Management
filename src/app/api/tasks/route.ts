@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getAuthorizedManager } from "@/lib/auth/require-manager";
 import { TASK_SELECT } from "@/lib/tasks/select";
-import { syncNewTaskToCompanySite } from "@/lib/integrations/company-site/sync-service";
 import {
   MAX_ITEM_COUNT,
   TASK_PRIORITIES,
@@ -108,18 +107,6 @@ export async function POST(request: NextRequest) {
     if (existingTask) {
       return NextResponse.json({
         task: existingTask,
-        integrationResult: {
-          status:
-            existingTask.external_sync_status === "synced"
-              ? "already_synced"
-              : existingTask.external_sync_status,
-          externalTaskId: existingTask.external_task_id,
-          message:
-            existingTask.external_sync_status === "synced"
-              ? "Task already saved and created on existing company website (duplicate prevented)."
-              : existingTask.external_sync_error ||
-                "Duplicate submission prevented.",
-        },
       });
     }
   }
@@ -152,12 +139,6 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Create-only integration with the existing company website
-  const integrationResult = await syncNewTaskToCompanySite({
-    supabase: auth.supabase,
-    taskId: inserted.id,
-  });
-
   const { data: hydratedTask, error: fetchError } = await auth.supabase
     .from("tasks")
     .select(TASK_SELECT)
@@ -174,7 +155,6 @@ export async function POST(request: NextRequest) {
   return NextResponse.json(
     {
       task: hydratedTask,
-      integrationResult,
     },
     { status: 201 }
   );

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -14,7 +13,6 @@ import {
   Info,
   Pencil,
   Plus,
-  RefreshCw,
   Search,
   Trash2,
   X,
@@ -28,7 +26,6 @@ import {
   ItemCountBadge,
   PriorityBadge,
   ReviewStatusBadge,
-  SyncStatusBadge,
 } from "./ui/Badges";
 import {
   TASK_PRIORITIES,
@@ -43,14 +40,12 @@ interface ToastNotification {
   tone: "success" | "warning" | "error" | "info";
   title: string;
   detail: string;
-  retryTaskId?: string;
 }
 
 interface TasksDashboardProps {
   initialTasks: TaskItem[];
   initialDesigners: Designer[];
   initialLoadError?: string | null;
-  integrationEnabled: boolean;
 }
 
 function formatDate(dateStr: string) {
@@ -67,7 +62,6 @@ export function TasksDashboard({
   initialTasks,
   initialDesigners,
   initialLoadError = null,
-  integrationEnabled,
 }: TasksDashboardProps) {
   const router = useRouter();
   const [tasks, setTasks] = useState<TaskItem[]>(initialTasks);
@@ -118,19 +112,16 @@ export function TasksDashboard({
   const stats = useMemo(() => {
     let pending = 0;
     let completed = 0;
-    let syncFailed = 0;
 
     for (const task of tasks) {
       if (task.is_completed) completed += 1;
       else pending += 1;
-      if (task.external_sync_status === "failed") syncFailed += 1;
     }
 
     return {
       total: tasks.length,
       pending,
       completed,
-      syncFailed,
     };
   }, [tasks]);
 
@@ -196,13 +187,7 @@ export function TasksDashboard({
     setBusyTaskIds((prev) => ({ ...prev, [taskId]: busy }));
   }
 
-  function handleTaskCreated(result: {
-    task: TaskItem;
-    integrationResult: {
-      status: "synced" | "failed" | "not_configured" | "already_synced";
-      message: string;
-    };
-  }) {
+  function handleTaskCreated(result: { task: TaskItem }) {
     setTasks((prev) => {
       const exists = prev.some((t) => t.id === result.task.id);
       if (exists) {
@@ -212,28 +197,11 @@ export function TasksDashboard({
     });
     router.refresh();
 
-    const { status, message } = result.integrationResult;
-
-    if (status === "synced" || status === "already_synced") {
-      showToast({
-        tone: "success",
-        title: "Task Added & Synced to Company Website",
-        detail: message,
-      });
-    } else if (status === "not_configured") {
-      showToast({
-        tone: "info",
-        title: "Task Added to Dashboard",
-        detail: message,
-      });
-    } else {
-      showToast({
-        tone: "warning",
-        title: "Task Saved Locally — Company Website Sync Failed",
-        detail: message,
-        retryTaskId: result.task.id,
-      });
-    }
+    showToast({
+      tone: "success",
+      title: "Task Added",
+      detail: `Assigned to ${result.task.designer?.name ?? "selected designer"}.`,
+    });
   }
 
   async function handleToggleComplete(task: TaskItem) {
@@ -340,7 +308,7 @@ export function TasksDashboard({
       showToast({
         tone: "info",
         title: "Task Deleted",
-        detail: "Removed from your dashboard. Existing company website tasks were not touched.",
+        detail: "Removed from your dashboard.",
       });
     } catch (err) {
       showToast({
@@ -353,99 +321,20 @@ export function TasksDashboard({
     }
   }
 
-  async function handleRetrySync(taskId: string) {
-    setTaskBusy(taskId, true);
-    try {
-      const response = await fetch("/api/integrations/company-site/retry", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ taskId }),
-      });
-
-      const data = (await response.json()) as {
-        task?: TaskItem;
-        integrationResult?: {
-          status: "synced" | "failed" | "not_configured" | "already_synced";
-          message: string;
-        };
-        error?: string;
-      };
-
-      if (!response.ok || !data.integrationResult) {
-        throw new Error(data.error || "Retry failed.");
-      }
-
-      if (data.task) {
-        setTasks((prev) =>
-          prev.map((t) => (t.id === taskId ? data.task! : t))
-        );
-        router.refresh();
-      }
-
-      const { status, message } = data.integrationResult;
-      if (status === "synced" || status === "already_synced") {
-        showToast({
-          tone: "success",
-          title: "Company Website Sync Succeeded",
-          detail: message,
-        });
-      } else {
-        showToast({
-          tone: status === "not_configured" ? "info" : "warning",
-          title:
-            status === "not_configured"
-              ? "Integration Not Configured"
-              : "Retry Failed",
-          detail: message,
-          retryTaskId: status === "failed" ? taskId : undefined,
-        });
-      }
-    } catch (err) {
-      showToast({
-        tone: "error",
-        title: "Sync Retry Failed",
-        detail: err instanceof Error ? err.message : "Please try again.",
-      });
-    } finally {
-      setTaskBusy(taskId, false);
-    }
-  }
-
   return (
     <div className="space-y-6">
-      {/* Page Title & Integration Status Strip */}
+      {/* Page Title & Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
             Design Team Tasks
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Assign daily work, track completion, and sync newly created tasks to
-            your existing company website.
+            Assign daily work, track completion, and manage design reviews.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
-          <Link
-            href="/integrations"
-            className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-medium transition-colors ${
-              integrationEnabled
-                ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-            }`}
-          >
-            <span
-              className={`h-2 w-2 rounded-full ${
-                integrationEnabled ? "bg-emerald-500" : "bg-slate-400"
-              }`}
-            />
-            <span>
-              {integrationEnabled
-                ? "Company Site Sync: Active (Create-Only)"
-                : "Company Site Sync: Configure →"}
-            </span>
-          </Link>
-
           <button
             type="button"
             onClick={() => setIsExportModalOpen(true)}
@@ -507,16 +396,6 @@ export function TasksDashboard({
             <div>
               <p className="font-semibold text-xs sm:text-sm">{toast.title}</p>
               <p className="text-xs opacity-90 mt-0.5">{toast.detail}</p>
-              {toast.retryTaskId ? (
-                <button
-                  type="button"
-                  onClick={() => handleRetrySync(toast.retryTaskId!)}
-                  className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-white/80 border border-amber-300 px-2.5 py-1 text-xs font-medium text-amber-900 hover:bg-white cursor-pointer"
-                >
-                  <RefreshCw className="h-3 w-3" />
-                  Retry External Creation
-                </button>
-              ) : null}
             </div>
           </div>
 
@@ -531,7 +410,7 @@ export function TasksDashboard({
       ) : null}
 
       {/* Summary KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-3 gap-3 sm:gap-4">
         <button
           type="button"
           onClick={() => {
@@ -585,19 +464,6 @@ export function TasksDashboard({
             {stats.completed}
           </p>
         </button>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">
-            External Sync Alerts
-          </p>
-          <p
-            className={`mt-1 text-2xl font-semibold ${
-              stats.syncFailed > 0 ? "text-rose-600" : "text-slate-900"
-            }`}
-          >
-            {stats.syncFailed}
-          </p>
-        </div>
       </div>
 
       {/* Filters & Task Table */}
@@ -740,7 +606,6 @@ export function TasksDashboard({
                     <th className="py-3 px-3 w-52">Designer</th>
                     <th className="py-3 px-3">Work Description</th>
                     <th className="py-3 px-3 w-32">Category</th>
-                    <th className="py-3 px-3 w-36">Company Sync</th>
                     <th className="py-3 pl-3 pr-5 text-right w-32">Actions</th>
                   </tr>
                 </thead>
@@ -849,26 +714,6 @@ export function TasksDashboard({
 
                         <td className="py-3.5 px-3 align-top whitespace-nowrap">
                           <PriorityBadge priority={task.priority} />
-                        </td>
-
-                        <td className="py-3.5 px-3 align-top whitespace-nowrap">
-                          <div className="flex items-center gap-1.5">
-                            <SyncStatusBadge
-                              status={task.external_sync_status}
-                              error={task.external_sync_error}
-                            />
-                            {task.external_sync_status === "failed" ? (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => handleRetrySync(task.id)}
-                                title="Retry external task creation"
-                                className="rounded p-1 text-amber-700 hover:bg-amber-100 cursor-pointer"
-                              >
-                                <RefreshCw className="h-3.5 w-3.5" />
-                              </button>
-                            ) : null}
-                          </div>
                         </td>
 
                         <td className="py-3.5 pl-3 pr-5 align-top text-right whitespace-nowrap">
@@ -1014,10 +859,6 @@ export function TasksDashboard({
                         {task.review_status ? (
                           <ReviewStatusBadge status={task.review_status} />
                         ) : null}
-                        <SyncStatusBadge
-                          status={task.external_sync_status}
-                          error={task.external_sync_error}
-                        />
                       </div>
 
                       {isDeleting ? (
@@ -1049,18 +890,6 @@ export function TasksDashboard({
                           >
                             <ClipboardCheck className="h-4 w-4" />
                           </button>
-                          {task.external_sync_status === "failed" ? (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => handleRetrySync(task.id)}
-                              aria-label="Retry external task creation"
-                              title="Retry external task creation"
-                              className="rounded-lg p-1.5 text-amber-700 hover:bg-amber-100 cursor-pointer"
-                            >
-                              <RefreshCw className="h-4 w-4" />
-                            </button>
-                          ) : null}
                           <button
                             type="button"
                             onClick={() => setEditingTask(task)}

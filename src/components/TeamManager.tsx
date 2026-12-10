@@ -560,7 +560,7 @@ export function TeamManager({
             </h2>
             <p className="text-xs text-slate-500">
               Only active managers can view and manage tasks, designers, and
-              company site sync settings.
+              team settings.
             </p>
           </div>
         </div>

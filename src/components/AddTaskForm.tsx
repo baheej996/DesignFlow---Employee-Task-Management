@@ -14,11 +14,6 @@ import {
 
 interface AddTaskResponse {
   task: TaskItem;
-  integrationResult: {
-    status: "synced" | "failed" | "not_configured" | "already_synced";
-    message: string;
-    externalTaskId?: string | null;
-  };
 }
 
 interface AddTaskFormProps {
@@ -120,7 +115,7 @@ export function AddTaskForm({
         error?: string;
       };
 
-      if (!response.ok || !payload.task || !payload.integrationResult) {
+      if (!response.ok || !payload.task) {
         setFormError(
           payload.error || "Failed to save task. You can safely retry."
         );
@@ -129,7 +124,6 @@ export function AddTaskForm({
 
       onTaskCreated({
         task: payload.task,
-        integrationResult: payload.integrationResult,
       });
     } catch {
       setFormError(
@@ -163,8 +157,8 @@ export function AddTaskForm({
               Assign New Task
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Saves immediately and triggers create-only sync with your existing
-              company website.
+              Assign a task to a designer and save it immediately to your
+              dashboard.
             </p>
           </div>
 

@@ -8,7 +8,6 @@ import {
   CheckSquare,
   Download,
   Layers,
-  Link2,
   LogOut,
   Menu,
   PanelLeftClose,
@@ -34,7 +33,6 @@ const NAV_ITEMS = [
   { href: "/reports", label: "Reports", icon: BarChart3 },
   { href: "/performance", label: "Performance", icon: Trophy },
   { href: "/team", label: "Design Team", icon: Users },
-  { href: "/integrations", label: "Company Site Sync", icon: Link2 },
 ];
 
 export function AppShell({

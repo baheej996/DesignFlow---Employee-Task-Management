@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Info, X } from "lucide-react";
+import { X } from "lucide-react";
 import {
   MAX_ITEM_COUNT,
   TASK_PRIORITIES,
@@ -114,14 +114,6 @@ export function EditTaskModal({
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div className="flex items-start gap-2 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-600">
-            <Info className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
-            <span>
-              Changes made here update your internal dashboard only. Existing
-              tasks on the company website are never modified or deleted.
-            </span>
-          </div>
-
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label

@@ -7,7 +7,6 @@ import { PendingApprovalView } from "@/components/PendingApprovalView";
 import { TasksDashboard } from "@/components/TasksDashboard";
 import { getAuthorizedManager } from "@/lib/auth/require-manager";
 import { TASK_SELECT } from "@/lib/tasks/select";
-import { getResolvedIntegrationConfig } from "@/lib/integrations/company-site/config";
 import type { Designer, TaskItem } from "@/lib/types";
 
 export default function HomePage() {
@@ -35,7 +34,7 @@ async function HomeContent() {
   }
 
   // Parallel server-side data fetch (no waterfalls)
-  const [tasksRes, designersRes, integrationConfig] = await Promise.all([
+  const [tasksRes, designersRes] = await Promise.all([
     auth.supabase
       .from("tasks")
       .select(TASK_SELECT)
@@ -46,7 +45,6 @@ async function HomeContent() {
       .select("*")
       .order("is_active", { ascending: false })
       .order("name", { ascending: true }),
-    getResolvedIntegrationConfig(auth.supabase),
   ]);
 
   const loadError =
@@ -77,10 +75,6 @@ async function HomeContent() {
         initialTasks={tasks}
         initialDesigners={designers}
         initialLoadError={loadError}
-        integrationEnabled={
-          integrationConfig.isEnabled &&
-          integrationConfig.mode !== "unconfigured"
-        }
       />
     </AppShell>
   );
