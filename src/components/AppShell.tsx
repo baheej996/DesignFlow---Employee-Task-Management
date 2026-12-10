@@ -10,8 +10,12 @@ import {
   Layers,
   Link2,
   LogOut,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Trophy,
   Users,
+  X,
 } from "lucide-react";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -41,6 +45,8 @@ export function AppShell({
   const pathname = usePathname();
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
     function handleBeforeInstallPrompt(e: Event) {
@@ -63,6 +69,17 @@ export function AppShell({
     };
   }, []);
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setMobileMenuOpen(false);
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [mobileMenuOpen]);
+
   async function handleInstallClick() {
     if (!installPrompt) return;
     await installPrompt.prompt();
@@ -72,15 +89,233 @@ export function AppShell({
     }
   }
 
+  const displayName = managerName || "Manager";
+  const initial = displayName.trim().charAt(0).toUpperCase() || "M";
+
+  function renderSidebarBody(isCompact: boolean, onNavigate?: () => void) {
+    return (
+      <>
+        <nav
+          aria-label="Primary navigation"
+          className="flex-1 overflow-y-auto px-3 py-4 space-y-1"
+        >
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active =
+              item.href === "/"
+                ? pathname === "/"
+                : pathname.startsWith(item.href);
+
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={onNavigate}
+                title={isCompact ? item.label : undefined}
+                aria-current={active ? "page" : undefined}
+                className={`flex items-center rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                  isCompact ? "justify-center" : "gap-3"
+                } ${
+                  active
+                    ? "bg-indigo-50 text-indigo-700"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                <Icon className="h-4.5 w-4.5 shrink-0" />
+                {!isCompact ? (
+                  <span className="truncate">{item.label}</span>
+                ) : null}
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="border-t border-slate-200 p-3 space-y-2.5">
+          {installPrompt ? (
+            <button
+              type="button"
+              onClick={handleInstallClick}
+              title={isCompact ? "Install App" : undefined}
+              className={`w-full inline-flex items-center justify-center rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700 hover:bg-indigo-100 transition-colors cursor-pointer ${
+                isCompact ? "" : "gap-2"
+              }`}
+            >
+              <Download className="h-4 w-4 shrink-0" />
+              {!isCompact ? <span>Install App</span> : null}
+            </button>
+          ) : null}
+
+          <div
+            className={`flex items-center rounded-lg bg-slate-50 border border-slate-200/80 px-2.5 py-2 ${
+              isCompact ? "justify-center" : "gap-2.5"
+            }`}
+            title={isCompact ? `${displayName} (${managerEmail})` : undefined}
+          >
+            <span className="h-8 w-8 shrink-0 rounded-full bg-indigo-100 border border-indigo-200 text-indigo-700 flex items-center justify-center text-xs font-semibold">
+              {initial}
+            </span>
+            {!isCompact ? (
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-medium text-slate-900 truncate leading-none">
+                  {displayName}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-1 truncate leading-none">
+                  {managerEmail}
+                </p>
+              </div>
+            ) : null}
+          </div>
+
+          <form action="/auth/signout" method="post">
+            <button
+              type="submit"
+              title={isCompact ? "Sign Out" : undefined}
+              className={`w-full inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer ${
+                isCompact ? "" : "gap-2"
+              }`}
+            >
+              <LogOut className="h-4 w-4 shrink-0" />
+              {!isCompact ? <span>Sign Out</span> : null}
+            </button>
+          </form>
+        </div>
+      </>
+    );
+  }
+
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex h-16 items-center justify-between gap-4">
-            <div className="flex items-center gap-6">
-              <Link href="/" className="flex items-center gap-2.5 group">
-                <div className="h-9 w-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center shadow-xs group-hover:bg-indigo-700 transition-colors">
-                  <Layers className="h-4.5 w-4.5" />
+    <div className="min-h-screen flex flex-col md:flex-row bg-slate-50">
+      {/* Desktop Left Sidebar */}
+      <aside
+        className={`hidden md:flex md:flex-col md:sticky md:top-0 md:h-screen shrink-0 border-r border-slate-200 bg-white transition-[width] duration-200 ${
+          collapsed ? "w-[74px]" : "w-64"
+        }`}
+      >
+        <div
+          className={`flex h-16 items-center border-b border-slate-200 px-3.5 ${
+            collapsed ? "justify-center" : "justify-between gap-2"
+          }`}
+        >
+          <Link
+            href="/"
+            className="flex items-center gap-2.5 group min-w-0"
+            title={collapsed ? "DesignFlow — Team Workload Hub" : undefined}
+          >
+            <div className="h-9 w-9 shrink-0 rounded-lg bg-indigo-600 text-white flex items-center justify-center shadow-xs group-hover:bg-indigo-700 transition-colors">
+              <Layers className="h-4.5 w-4.5" />
+            </div>
+            {!collapsed ? (
+              <div className="min-w-0">
+                <span className="text-sm font-semibold text-slate-900 tracking-tight block leading-none truncate">
+                  DesignFlow
+                </span>
+                <span className="text-[11px] text-slate-500 mt-0.5 block truncate">
+                  Team Workload Hub
+                </span>
+              </div>
+            ) : null}
+          </Link>
+
+          {!collapsed ? (
+            <button
+              type="button"
+              onClick={() => setCollapsed(true)}
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors cursor-pointer"
+            >
+              <PanelLeftClose className="h-4 w-4" />
+            </button>
+          ) : null}
+        </div>
+
+        {collapsed ? (
+          <div className="px-3 pt-3 flex justify-center">
+            <button
+              type="button"
+              onClick={() => setCollapsed(false)}
+              aria-label="Expand sidebar"
+              title="Expand sidebar"
+              className="w-full flex items-center justify-center rounded-lg border border-slate-200 bg-slate-50 py-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition-colors cursor-pointer"
+            >
+              <PanelLeftOpen className="h-4 w-4" />
+            </button>
+          </div>
+        ) : null}
+
+        {renderSidebarBody(collapsed)}
+      </aside>
+
+      {/* Mobile Top Header */}
+      <header className="md:hidden sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="flex h-14 items-center justify-between px-4 gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+              className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+
+            <Link href="/" className="flex items-center gap-2 min-w-0">
+              <div className="h-8 w-8 shrink-0 rounded-lg bg-indigo-600 text-white flex items-center justify-center shadow-xs">
+                <Layers className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-sm font-semibold text-slate-900 tracking-tight block leading-none truncate">
+                  DesignFlow
+                </span>
+                <span className="text-[10px] text-slate-500 mt-0.5 block truncate">
+                  Team Workload Hub
+                </span>
+              </div>
+            </Link>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {installPrompt ? (
+              <button
+                type="button"
+                onClick={handleInstallClick}
+                className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Install</span>
+              </button>
+            ) : null}
+            <span
+              title={`${displayName} (${managerEmail})`}
+              className="h-8 w-8 rounded-full bg-indigo-100 border border-indigo-200 text-indigo-700 flex items-center justify-center text-xs font-semibold"
+            >
+              {initial}
+            </span>
+          </div>
+        </div>
+      </header>
+
+      {/* Mobile Left Drawer */}
+      {mobileMenuOpen ? (
+        <div
+          className="fixed inset-0 z-50 md:hidden flex"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+        >
+          <div
+            className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white h-full shadow-xl border-r border-slate-200">
+            <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4">
+              <Link
+                href="/"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-2.5"
+              >
+                <div className="h-8 w-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shadow-xs">
+                  <Layers className="h-4 w-4" />
                 </div>
                 <div>
                   <span className="text-sm font-semibold text-slate-900 tracking-tight block leading-none">
@@ -91,93 +326,24 @@ export function AppShell({
                   </span>
                 </div>
               </Link>
-
-              <nav className="hidden md:flex items-center gap-1">
-                {NAV_ITEMS.map((item) => {
-                  const Icon = item.icon;
-                  const active =
-                    item.href === "/"
-                      ? pathname === "/"
-                      : pathname.startsWith(item.href);
-
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                        active
-                          ? "bg-indigo-50 text-indigo-700"
-                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                      }`}
-                    >
-                      <Icon className="h-4 w-4" />
-                      {item.label}
-                    </Link>
-                  );
-                })}
-              </nav>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Close navigation menu"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="h-4.5 w-4.5" />
+              </button>
             </div>
 
-            <div className="flex items-center gap-3">
-              {installPrompt ? (
-                <button
-                  type="button"
-                  onClick={handleInstallClick}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 transition-colors cursor-pointer"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Install App</span>
-                </button>
-              ) : null}
-              <div className="hidden sm:block text-right">
-                <p className="text-xs font-medium text-slate-900 leading-none">
-                  {managerName || "Manager"}
-                </p>
-                <p className="text-[11px] text-slate-500 mt-1 leading-none">
-                  {managerEmail}
-                </p>
-              </div>
-              <form action="/auth/signout" method="post">
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  <span>Sign Out</span>
-                </button>
-              </form>
-            </div>
-          </div>
-
-          <nav className="flex md:hidden items-center gap-1 pb-2.5 overflow-x-auto">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const active =
-                item.href === "/"
-                  ? pathname === "/"
-                  : pathname.startsWith(item.href);
-
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-                    active
-                      ? "bg-indigo-50 text-indigo-700"
-                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
+            {renderSidebarBody(false, () => setMobileMenuOpen(false))}
+          </aside>
         </div>
-      </header>
+      ) : null}
 
-      <main className="flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-        {children}
+      {/* Main Content */}
+      <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        <div className="mx-auto max-w-7xl">{children}</div>
       </main>
     </div>
   );
