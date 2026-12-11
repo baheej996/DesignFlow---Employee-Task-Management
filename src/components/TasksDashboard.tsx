@@ -282,6 +282,15 @@ export function TasksDashboard({
     setToast({ ...next, id: crypto.randomUUID() });
   }
 
+  useEffect(() => {
+    if (!toast) return;
+    const duration = toast.tone === "error" || toast.tone === "warning" ? 6000 : 4000;
+    const timer = window.setTimeout(() => {
+      setToast((current) => (current?.id === toast.id ? null : current));
+    }, duration);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
   function setTaskBusy(taskId: string, busy: boolean) {
     setBusyTaskIds((prev) => ({ ...prev, [taskId]: busy }));
   }
@@ -494,21 +503,22 @@ export function TasksDashboard({
         </div>
       ) : null}
 
-      {/* Toast Notification Banner */}
+      {/* Floating Toast Popup */}
       {toast ? (
         <div
           role="status"
-          className={`flex items-start justify-between gap-4 rounded-xl border px-4 py-3 text-sm shadow-xs ${
+          aria-live="polite"
+          className={`fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-5 sm:right-5 sm:w-full sm:max-w-sm z-[60] flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg backdrop-blur-xs transition-all ${
             toast.tone === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+              ? "border-emerald-200 bg-emerald-50/95 text-emerald-950"
               : toast.tone === "warning"
-              ? "border-amber-200 bg-amber-50 text-amber-900"
+              ? "border-amber-200 bg-amber-50/95 text-amber-950"
               : toast.tone === "error"
-              ? "border-rose-200 bg-rose-50 text-rose-900"
-              : "border-sky-200 bg-sky-50 text-sky-900"
+              ? "border-rose-200 bg-rose-50/95 text-rose-950"
+              : "border-sky-200 bg-sky-50/95 text-sky-950"
           }`}
         >
-          <div className="flex items-start gap-2.5">
+          <div className="flex items-start gap-2.5 min-w-0">
             {toast.tone === "success" ? (
               <CheckCircle2 className="h-4.5 w-4.5 text-emerald-600 shrink-0 mt-0.5" />
             ) : toast.tone === "warning" || toast.tone === "error" ? (
@@ -516,16 +526,17 @@ export function TasksDashboard({
             ) : (
               <Info className="h-4.5 w-4.5 text-sky-600 shrink-0 mt-0.5" />
             )}
-            <div>
+            <div className="min-w-0">
               <p className="font-semibold text-xs sm:text-sm">{toast.title}</p>
-              <p className="text-xs opacity-90 mt-0.5">{toast.detail}</p>
+              <p className="text-xs opacity-90 mt-0.5 break-words">{toast.detail}</p>
             </div>
           </div>
 
           <button
             type="button"
             onClick={() => setToast(null)}
-            className="rounded-md p-1 opacity-70 hover:opacity-100 cursor-pointer"
+            aria-label="Dismiss notification"
+            className="rounded-md p-1 opacity-70 hover:opacity-100 shrink-0 cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
