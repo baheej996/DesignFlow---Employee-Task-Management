@@ -11,6 +11,7 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
+import { TextCaseButtons } from "./ui/TextCaseButtons";
 import {
   MAX_BULK_TASKS,
   MAX_ITEM_COUNT,
@@ -469,12 +470,21 @@ export function AddTaskForm({
                     </div>
 
                     <div>
-                      <label
-                        htmlFor={`task-description-${id}`}
-                        className="block text-xs font-medium text-slate-700 mb-1.5"
-                      >
-                        Work Description
-                      </label>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <label
+                          htmlFor={`task-description-${id}`}
+                          className="block text-xs font-medium text-slate-700"
+                        >
+                          Work Description
+                        </label>
+                        <TextCaseButtons
+                          value={row.description}
+                          disabled={submitting}
+                          onChange={(description) =>
+                            updateRow(id, { description })
+                          }
+                        />
+                      </div>
                       <textarea
                         id={`task-description-${id}`}
                         required

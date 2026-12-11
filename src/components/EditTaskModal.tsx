@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import { WorkSourceToggle } from "./AddTaskForm";
+import { TextCaseButtons } from "./ui/TextCaseButtons";
 import {
   MAX_ITEM_COUNT,
   TASK_PRIORITIES,
@@ -240,12 +241,19 @@ export function EditTaskModal({
           </div>
 
           <div>
-            <label
-              htmlFor="edit-description"
-              className="block text-xs font-medium text-slate-700 mb-1.5"
-            >
-              Work Description
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <label
+                htmlFor="edit-description"
+                className="block text-xs font-medium text-slate-700"
+              >
+                Work Description
+              </label>
+              <TextCaseButtons
+                value={description}
+                disabled={saving}
+                onChange={setDescription}
+              />
+            </div>
             <textarea
               id="edit-description"
               required
