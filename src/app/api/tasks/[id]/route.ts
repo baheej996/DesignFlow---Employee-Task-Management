@@ -4,6 +4,7 @@ import { TASK_SELECT } from "@/lib/tasks/select";
 import {
   MAX_ITEM_COUNT,
   TASK_PRIORITIES,
+  isWorkSource,
   parseItemCount,
   type TaskPriority,
 } from "@/lib/types";
@@ -90,6 +91,16 @@ export async function PATCH(
       );
     }
     updates.item_count = itemCount;
+  }
+
+  if ("workSource" in body) {
+    if (!isWorkSource(body.workSource)) {
+      return NextResponse.json(
+        { error: "Work type must be In-house or Outsource." },
+        { status: 400 }
+      );
+    }
+    updates.work_source = body.workSource;
   }
 
   if ("isCompleted" in body) {

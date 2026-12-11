@@ -1,8 +1,10 @@
-import type {
-  ColorToken,
-  ExternalSyncStatus,
-  ReviewStatus,
-  TaskPriority,
+import {
+  WORK_SOURCE_LABELS,
+  type ColorToken,
+  type ExternalSyncStatus,
+  type ReviewStatus,
+  type TaskPriority,
+  type WorkSource,
 } from "@/lib/types";
 
 const REVIEW_STATUS_META: Record<
@@ -94,6 +96,24 @@ export function ItemCountBadge({ count }: { count: number }) {
       className="inline-flex items-center whitespace-nowrap rounded-md border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700"
     >
       ×{count}
+    </span>
+  );
+}
+
+/** Marks a task as in-house or outsourced work. */
+export function WorkSourceBadge({ source }: { source: WorkSource }) {
+  return (
+    <span
+      title={
+        source === "outsource" ? "Outsourced work" : "Done in-house by the team"
+      }
+      className={`inline-flex items-center whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${
+        source === "outsource"
+          ? "border-orange-200 bg-orange-50 text-orange-700"
+          : "border-slate-200 bg-slate-50 text-slate-600"
+      }`}
+    >
+      {WORK_SOURCE_LABELS[source]}
     </span>
   );
 }

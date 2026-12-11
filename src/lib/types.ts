@@ -20,6 +20,27 @@ export function parseItemCount(value: unknown): number | null {
   return Number.isInteger(n) && n >= 1 && n <= MAX_ITEM_COUNT ? n : null;
 }
 
+export const WORK_SOURCES = ["inhouse", "outsource"] as const;
+
+export type WorkSource = (typeof WORK_SOURCES)[number];
+
+export const WORK_SOURCE_LABELS: Record<WorkSource, string> = {
+  inhouse: "In-house",
+  outsource: "Outsource",
+};
+
+/** Work source of a task; "inhouse" when the column is missing (pre-migration rows). */
+export function getWorkSource(task: { work_source?: string | null }): WorkSource {
+  return task.work_source === "outsource" ? "outsource" : "inhouse";
+}
+
+export function isWorkSource(value: unknown): value is WorkSource {
+  return typeof value === "string" && (WORK_SOURCES as readonly string[]).includes(value);
+}
+
+/** Maximum number of tasks that can be added in a single bulk request. */
+export const MAX_BULK_TASKS = 50;
+
 export type ColorToken =
   | "indigo"
   | "sky"
@@ -88,6 +109,8 @@ export interface TaskItem extends TaskReviewFields {
   priority: TaskPriority;
   /** Number of items delivered under this task (migration 0004). Optional until applied. */
   item_count?: number;
+  /** In-house or outsourced work (migration 0006). Optional until applied. */
+  work_source?: WorkSource;
   is_completed: boolean;
   completed_at: string | null;
   created_by: string | null;

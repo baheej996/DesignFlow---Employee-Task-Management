@@ -26,10 +26,14 @@ import {
   ItemCountBadge,
   PriorityBadge,
   ReviewStatusBadge,
+  WorkSourceBadge,
 } from "./ui/Badges";
 import {
   TASK_PRIORITIES,
+  WORK_SOURCES,
+  WORK_SOURCE_LABELS,
   getItemCount,
+  getWorkSource,
   type Designer,
   type TaskItem,
   type TaskPriority,
@@ -158,6 +162,7 @@ export function TasksDashboard({
   >("all");
   const [designerFilter, setDesignerFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
+  const [workSourceFilter, setWorkSourceFilter] = useState<string>("all");
   const [dateFilter, setDateFilter] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -198,6 +203,12 @@ export function TasksDashboard({
       if (priorityFilter !== "all" && task.priority !== priorityFilter) {
         return false;
       }
+      if (
+        workSourceFilter !== "all" &&
+        getWorkSource(task) !== workSourceFilter
+      ) {
+        return false;
+      }
       if (dateFilter && task.assigned_date !== dateFilter) {
         return false;
       }
@@ -211,7 +222,15 @@ export function TasksDashboard({
       }
       return true;
     });
-  }, [tasks, statusFilter, designerFilter, priorityFilter, dateFilter, searchQuery]);
+  }, [
+    tasks,
+    statusFilter,
+    designerFilter,
+    priorityFilter,
+    workSourceFilter,
+    dateFilter,
+    searchQuery,
+  ]);
 
   const totalFiltered = filteredTasks.length;
   const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
@@ -249,20 +268,27 @@ export function TasksDashboard({
     setBusyTaskIds((prev) => ({ ...prev, [taskId]: busy }));
   }
 
-  function handleTaskCreated(result: { task: TaskItem }) {
+  function handleTasksCreated(result: { tasks: TaskItem[] }) {
+    const created = result.tasks;
     setTasks((prev) => {
-      const exists = prev.some((t) => t.id === result.task.id);
-      if (exists) {
-        return prev.map((t) => (t.id === result.task.id ? result.task : t));
-      }
-      return [result.task, ...prev];
+      const byId = new Map(created.map((t) => [t.id, t]));
+      const updated = prev.map((t) => byId.get(t.id) ?? t);
+      const existingIds = new Set(prev.map((t) => t.id));
+      return [...created.filter((t) => !existingIds.has(t.id)), ...updated];
     });
     router.refresh();
 
+    const designerNames = [
+      ...new Set(created.map((t) => t.designer?.name ?? "selected designer")),
+    ];
     showToast({
       tone: "success",
-      title: "Task Added",
-      detail: `Assigned to ${result.task.designer?.name ?? "selected designer"}.`,
+      title: created.length === 1 ? "Task Added" : `${created.length} Tasks Added`,
+      detail: `Assigned to ${
+        designerNames.length <= 3
+          ? designerNames.join(", ")
+          : `${designerNames.length} designers`
+      }.`,
     });
   }
 
@@ -652,6 +678,23 @@ export function TasksDashboard({
                 </option>
               ))}
             </select>
+
+            <select
+              aria-label="Filter by work type"
+              value={workSourceFilter}
+              onChange={(e) => {
+                setWorkSourceFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="w-full sm:w-auto rounded-lg border border-slate-300 bg-white px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm text-slate-700 focus:border-indigo-500 focus:outline-none truncate"
+            >
+              <option value="all">In-house &amp; Outsource</option>
+              {WORK_SOURCES.map((s) => (
+                <option key={s} value={s}>
+                  {WORK_SOURCE_LABELS[s]}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
@@ -782,6 +825,7 @@ export function TasksDashboard({
                             >
                               {task.is_completed ? "Completed" : "Pending"}
                             </span>
+                            <WorkSourceBadge source={getWorkSource(task)} />
                             <ItemCountBadge count={getItemCount(task)} />
                             {task.review_status ? (
                               <>
@@ -943,6 +987,7 @@ export function TasksDashboard({
                         >
                           {task.is_completed ? "Completed" : "Pending"}
                         </span>
+                        <WorkSourceBadge source={getWorkSource(task)} />
                         {task.review_status ? (
                           <ReviewStatusBadge status={task.review_status} />
                         ) : null}
@@ -1096,9 +1141,9 @@ export function TasksDashboard({
         <AddTaskForm
           designers={designers}
           onClose={() => setIsAddModalOpen(false)}
-          onTaskCreated={(result) => {
+          onTasksCreated={(result) => {
             setIsAddModalOpen(false);
-            handleTaskCreated(result);
+            handleTasksCreated(result);
           }}
         />
       ) : null}

@@ -2,14 +2,17 @@
 
 import { useState } from "react";
 import { X } from "lucide-react";
+import { WorkSourceToggle } from "./AddTaskForm";
 import {
   MAX_ITEM_COUNT,
   TASK_PRIORITIES,
   getItemCount,
+  getWorkSource,
   parseItemCount,
   type Designer,
   type TaskItem,
   type TaskPriority,
+  type WorkSource,
 } from "@/lib/types";
 
 interface EditTaskModalProps {
@@ -32,6 +35,7 @@ export function EditTaskModal({
   const [description, setDescription] = useState(task.description);
   const [priority, setPriority] = useState<TaskPriority>(task.priority);
   const [itemCount, setItemCount] = useState(String(getItemCount(task)));
+  const [workSource, setWorkSource] = useState<WorkSource>(getWorkSource(task));
   const [isCompleted, setIsCompleted] = useState(task.is_completed);
   const [saving, setSaving] = useState(false);
 
@@ -67,6 +71,8 @@ export function EditTaskModal({
           ...(parsedItemCount !== getItemCount(task)
             ? { itemCount: parsedItemCount }
             : {}),
+          // Only sent when changed, so editing keeps working before migration 0006.
+          ...(workSource !== getWorkSource(task) ? { workSource } : {}),
           isCompleted,
         }),
       });
@@ -216,6 +222,20 @@ export function EditTaskModal({
                 Completed
               </span>
             </label>
+          </div>
+
+          <div>
+            <span
+              id="edit-source-label"
+              className="block text-xs font-medium text-slate-700 mb-1.5"
+            >
+              Work Type
+            </span>
+            <WorkSourceToggle
+              labelledBy="edit-source-label"
+              value={workSource}
+              onChange={setWorkSource}
+            />
           </div>
 
           <div>

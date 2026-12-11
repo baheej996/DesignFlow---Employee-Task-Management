@@ -3,10 +3,14 @@ import { getAuthorizedManager } from "@/lib/auth/require-manager";
 import { TASK_SELECT } from "@/lib/tasks/select";
 import { isDateString, loadTasks } from "@/lib/tasks/load";
 import {
+  MAX_BULK_TASKS,
   MAX_ITEM_COUNT,
   TASK_PRIORITIES,
+  isWorkSource,
   parseItemCount,
+  type TaskItem,
   type TaskPriority,
+  type WorkSource,
 } from "@/lib/types";
 
 const UUID_REGEX =
@@ -54,6 +58,75 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ tasks });
 }
 
+interface ValidTaskInput {
+  assignedDate: string;
+  designerId: string;
+  description: string;
+  priority: TaskPriority;
+  itemCount: number;
+  workSource: WorkSource;
+  isCompleted: boolean;
+  idempotencyKey: string | null;
+}
+
+/** Validates one task from a request body. Returns an error message when invalid. */
+function parseTaskInput(
+  body: Record<string, unknown>
+): { task: ValidTaskInput } | { error: string } {
+  const assignedDate = String(body.assignedDate ?? "").trim();
+  const designerId = String(body.designerId ?? "").trim();
+  const description = String(body.description ?? "").trim();
+  const priority = String(body.priority ?? "").trim() as TaskPriority;
+  const isCompleted = Boolean(body.isCompleted);
+  const itemCount = "itemCount" in body ? parseItemCount(body.itemCount) : 1;
+  const workSource = "workSource" in body ? body.workSource : "inhouse";
+  const idempotencyKey =
+    typeof body.idempotencyKey === "string" &&
+    UUID_REGEX.test(body.idempotencyKey.trim())
+      ? body.idempotencyKey.trim()
+      : null;
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(assignedDate)) {
+    return { error: "Please select a valid assignment date (YYYY-MM-DD)." };
+  }
+  if (!UUID_REGEX.test(designerId)) {
+    return { error: "Please select a valid designer." };
+  }
+  if (!description) {
+    return { error: "Work description is required." };
+  }
+  if (!TASK_PRIORITIES.includes(priority)) {
+    return { error: "Work priority must be Major, Complex, Standard, or Routine." };
+  }
+  if (itemCount === null) {
+    return {
+      error: `Item count must be a whole number between 1 and ${MAX_ITEM_COUNT}.`,
+    };
+  }
+  if (!isWorkSource(workSource)) {
+    return { error: "Work type must be In-house or Outsource." };
+  }
+
+  return {
+    task: {
+      assignedDate,
+      designerId,
+      description,
+      priority,
+      itemCount,
+      workSource,
+      isCompleted,
+      idempotencyKey,
+    },
+  };
+}
+
+/**
+ * Creates tasks. Accepts either a single task object, answered with `{ task }`,
+ * or `{ tasks: [...] }` (up to MAX_BULK_TASKS), answered with `{ tasks }` in the
+ * same order. A bulk insert is all-or-nothing. Tasks whose idempotency key was
+ * already saved are returned as-is instead of being inserted again.
+ */
 export async function POST(request: NextRequest) {
   const auth = await getAuthorizedManager();
   if (!auth.authorized) {
@@ -70,113 +143,115 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
   }
 
-  const assignedDate = String(body.assignedDate ?? "").trim();
-  const designerId = String(body.designerId ?? "").trim();
-  const description = String(body.description ?? "").trim();
-  const priority = String(body.priority ?? "").trim() as TaskPriority;
-  const isCompleted = Boolean(body.isCompleted);
-  const itemCount = "itemCount" in body ? parseItemCount(body.itemCount) : 1;
-  const clientIdempotencyKey =
-    typeof body.idempotencyKey === "string" &&
-    UUID_REGEX.test(body.idempotencyKey.trim())
-      ? body.idempotencyKey.trim()
-      : null;
+  const isBulk = Array.isArray(body.tasks);
+  const rawTasks: unknown[] = isBulk ? (body.tasks as unknown[]) : [body];
 
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(assignedDate)) {
+  if (rawTasks.length === 0) {
+    return NextResponse.json({ error: "Add at least one task." }, { status: 400 });
+  }
+  if (rawTasks.length > MAX_BULK_TASKS) {
     return NextResponse.json(
-      { error: "Please select a valid assignment date (YYYY-MM-DD)." },
+      { error: `You can add at most ${MAX_BULK_TASKS} tasks at once.` },
       { status: 400 }
     );
   }
 
-  if (!UUID_REGEX.test(designerId)) {
+  const inputs: ValidTaskInput[] = [];
+  for (let i = 0; i < rawTasks.length; i += 1) {
+    const raw = rawTasks[i];
+    const parsed =
+      raw && typeof raw === "object"
+        ? parseTaskInput(raw as Record<string, unknown>)
+        : { error: "Invalid task." };
+    if ("error" in parsed) {
+      return NextResponse.json(
+        { error: isBulk ? `Task ${i + 1}: ${parsed.error}` : parsed.error },
+        { status: 400 }
+      );
+    }
+    inputs.push(parsed.task);
+  }
+
+  const keys = inputs
+    .map((t) => t.idempotencyKey)
+    .filter((k): k is string => k !== null);
+  if (new Set(keys).size !== keys.length) {
     return NextResponse.json(
-      { error: "Please select a valid designer." },
+      { error: "Each task needs its own submission key." },
       { status: 400 }
     );
   }
 
-  if (!description) {
-    return NextResponse.json(
-      { error: "Work description is required." },
-      { status: 400 }
-    );
-  }
-
-  if (!TASK_PRIORITIES.includes(priority)) {
-    return NextResponse.json(
-      { error: "Work priority must be Major, Complex, Standard, or Routine." },
-      { status: 400 }
-    );
-  }
-
-  if (itemCount === null) {
-    return NextResponse.json(
-      { error: `Item count must be a whole number between 1 and ${MAX_ITEM_COUNT}.` },
-      { status: 400 }
-    );
-  }
-
-  // Deduplicate if the same client submission key is retried
-  if (clientIdempotencyKey) {
-    const { data: existingTask } = await auth.supabase
+  // Deduplicate tasks whose client submission key was already saved (a retry).
+  const existingByKey = new Map<string, TaskItem>();
+  if (keys.length > 0) {
+    const { data: existing, error: existingError } = await auth.supabase
       .from("tasks")
       .select(TASK_SELECT)
-      .eq("external_idempotency_key", clientIdempotencyKey)
-      .maybeSingle();
-
-    if (existingTask) {
-      return NextResponse.json({
-        task: existingTask,
-      });
+      .in("external_idempotency_key", keys);
+    if (existingError) {
+      return NextResponse.json({ error: existingError.message }, { status: 500 });
+    }
+    for (const task of (existing ?? []) as TaskItem[]) {
+      existingByKey.set(task.external_idempotency_key, task);
     }
   }
 
-  const insertPayload = {
-    assigned_date: assignedDate,
-    designer_id: designerId,
-    description,
-    priority,
-    // Only sent when not the default, so task creation keeps working before migration 0004.
-    ...(itemCount !== 1 ? { item_count: itemCount } : {}),
-    is_completed: isCompleted,
-    completed_at: isCompleted ? new Date().toISOString() : null,
-    created_by: auth.userId,
-    ...(clientIdempotencyKey
-      ? { external_idempotency_key: clientIdempotencyKey }
-      : {}),
-  };
-
-  const { data: inserted, error: insertError } = await auth.supabase
-    .from("tasks")
-    .insert(insertPayload)
-    .select("id")
-    .single();
-
-  if (insertError || !inserted) {
-    return NextResponse.json(
-      { error: insertError?.message || "Failed to save task." },
-      { status: 500 }
-    );
-  }
-
-  const { data: hydratedTask, error: fetchError } = await auth.supabase
-    .from("tasks")
-    .select(TASK_SELECT)
-    .eq("id", inserted.id)
-    .single();
-
-  if (fetchError || !hydratedTask) {
-    return NextResponse.json(
-      { error: fetchError?.message || "Task saved but failed to reload." },
-      { status: 500 }
-    );
-  }
-
-  return NextResponse.json(
-    {
-      task: hydratedTask,
-    },
-    { status: 201 }
+  const toInsert = inputs.filter(
+    (t) => !t.idempotencyKey || !existingByKey.has(t.idempotencyKey)
   );
+  const now = new Date().toISOString();
+  const insertedTasks: TaskItem[] = [];
+
+  if (toInsert.length > 0) {
+    const insertPayload = toInsert.map((t) => ({
+      assigned_date: t.assignedDate,
+      designer_id: t.designerId,
+      description: t.description,
+      priority: t.priority,
+      // Only sent when not the default, so task creation keeps working before
+      // migrations 0004 / 0006 are applied.
+      ...(t.itemCount !== 1 ? { item_count: t.itemCount } : {}),
+      ...(t.workSource !== "inhouse" ? { work_source: t.workSource } : {}),
+      is_completed: t.isCompleted,
+      completed_at: t.isCompleted ? now : null,
+      created_by: auth.userId,
+      ...(t.idempotencyKey ? { external_idempotency_key: t.idempotencyKey } : {}),
+    }));
+
+    const { data: inserted, error: insertError } = await auth.supabase
+      .from("tasks")
+      .insert(insertPayload)
+      .select(TASK_SELECT);
+
+    if (insertError || !inserted) {
+      return NextResponse.json(
+        { error: insertError?.message || "Failed to save tasks." },
+        { status: 500 }
+      );
+    }
+    insertedTasks.push(...(inserted as TaskItem[]));
+  }
+
+  // Return tasks in the order they were sent: matched by submission key, and
+  // otherwise (tasks sent without a key) by insert order.
+  const insertedByKey = new Map<string, TaskItem>();
+  for (const task of insertedTasks) {
+    insertedByKey.set(task.external_idempotency_key, task);
+  }
+  const unkeyed = insertedTasks.filter(
+    (task) => !keys.includes(task.external_idempotency_key)
+  );
+  let unkeyedIndex = 0;
+  const result = inputs.map((t) => {
+    if (t.idempotencyKey) {
+      return existingByKey.get(t.idempotencyKey) ?? insertedByKey.get(t.idempotencyKey);
+    }
+    return unkeyed[unkeyedIndex++];
+  });
+
+  const status = toInsert.length > 0 ? 201 : 200;
+  return NextResponse.json(isBulk ? { tasks: result } : { task: result[0] }, {
+    status,
+  });
 }
