@@ -381,8 +381,8 @@ export function AddTaskForm({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_5.5rem] gap-3">
-                      <div className="col-span-2 sm:col-span-1">
+                    <div className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_4.75rem_auto] gap-3 items-end">
+                      <div className="col-span-2 sm:col-span-1 min-w-0">
                         <label
                           htmlFor={`task-designer-${id}`}
                           className="block text-xs font-medium text-slate-700 mb-1.5"
@@ -411,7 +411,7 @@ export function AddTaskForm({
                         </select>
                       </div>
 
-                      <div>
+                      <div className="min-w-0">
                         <label
                           htmlFor={`task-priority-${id}`}
                           className="block text-xs font-medium text-slate-700 mb-1.5"
@@ -437,7 +437,7 @@ export function AddTaskForm({
                         </select>
                       </div>
 
-                      <div>
+                      <div className="min-w-0">
                         <label
                           htmlFor={`task-item-count-${id}`}
                           className="block text-xs font-medium text-slate-700 mb-1.5"
@@ -460,20 +460,20 @@ export function AddTaskForm({
                           className={inputClass}
                         />
                       </div>
-                    </div>
 
-                    <div>
-                      <span
-                        id={`task-source-label-${id}`}
-                        className="block text-xs font-medium text-slate-700 mb-1.5"
-                      >
-                        Work Type
-                      </span>
-                      <WorkSourceToggle
-                        labelledBy={`task-source-label-${id}`}
-                        value={row.workSource}
-                        onChange={(workSource) => updateRow(id, { workSource })}
-                      />
+                      <div className="col-span-2 sm:col-span-1">
+                        <span
+                          id={`task-source-label-${id}`}
+                          className="block text-xs font-medium text-slate-700 mb-1.5"
+                        >
+                          Work Type
+                        </span>
+                        <WorkSourceToggle
+                          labelledBy={`task-source-label-${id}`}
+                          value={row.workSource}
+                          onChange={(workSource) => updateRow(id, { workSource })}
+                        />
+                      </div>
                     </div>
 
                     <div>
@@ -560,7 +560,7 @@ export function WorkSourceToggle({
     <div
       role="radiogroup"
       aria-labelledby={labelledBy}
-      className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5"
+      className="inline-flex h-[38px] items-center rounded-lg border border-slate-300 bg-white p-0.5"
     >
       {WORK_SOURCES.map((source) => {
         const selected = value === source;
@@ -571,7 +571,7 @@ export function WorkSourceToggle({
             role="radio"
             aria-checked={selected}
             onClick={() => onChange(source)}
-            className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+            className={`h-full whitespace-nowrap px-3 text-xs font-medium rounded-md transition-colors cursor-pointer ${
               selected
                 ? source === "outsource"
                   ? "bg-orange-500 text-white shadow-xs"
