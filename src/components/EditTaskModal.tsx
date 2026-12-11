@@ -31,7 +31,8 @@ export function EditTaskModal({
   onError,
 }: EditTaskModalProps) {
   const [assignedDate, setAssignedDate] = useState(task.assigned_date);
-  const [designerId, setDesignerId] = useState(task.designer_id);
+  // "" means unassigned.
+  const [designerId, setDesignerId] = useState(task.designer_id ?? "");
   const [description, setDescription] = useState(task.description);
   const [priority, setPriority] = useState<TaskPriority>(task.priority);
   const [itemCount, setItemCount] = useState(String(getItemCount(task)));
@@ -64,7 +65,7 @@ export function EditTaskModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           assignedDate,
-          designerId,
+          designerId: designerId || null,
           description: description.trim(),
           priority,
           // Only sent when changed, so editing keeps working before migration 0004.
@@ -147,11 +148,11 @@ export function EditTaskModal({
               </label>
               <select
                 id="edit-designer"
-                required
                 value={designerId}
                 onChange={(e) => setDesignerId(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               >
+                <option value="">Unassigned</option>
                 {selectableDesigners.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.name}

@@ -13,6 +13,7 @@ import {
   DASHBOARD_HISTORY_DAYS,
   daysAgoDateString,
   loadTasks,
+  previousDateString,
 } from "@/lib/tasks/load";
 import type { Designer, ReviewEvent } from "@/lib/types";
 
@@ -77,8 +78,10 @@ async function HomeContent() {
   const historyStartDate = daysAgoDateString(DASHBOARD_HISTORY_DAYS);
 
   // Parallel server-side data fetch (no waterfalls)
-  const [tasksRes, designersRes] = await Promise.all([
+  const [tasksRes, unassignedRes, designersRes] = await Promise.all([
     loadTasks(auth.supabase, { from: historyStartDate }),
+    // Unassigned tasks are always shown, however old they are.
+    loadTasks(auth.supabase, { to: previousDateString(historyStartDate), unassigned: true }),
     auth.supabase
       .from("designers")
       .select("*")
@@ -94,6 +97,9 @@ async function HomeContent() {
       designersError: designersRes.error,
     });
   }
+  if (unassignedRes.error) {
+    console.error("Failed to load older unassigned tasks:", unassignedRes.error);
+  }
 
   const designers = (designersRes.data ?? []) as Designer[];
 
@@ -101,9 +107,10 @@ async function HomeContent() {
     <AppShell
       managerName={auth.manager.full_name || "Manager"}
       managerEmail={auth.manager.email || auth.email}
+      wide
     >
       <TasksDashboard
-        initialTasks={tasksRes.tasks}
+        initialTasks={[...tasksRes.tasks, ...unassignedRes.tasks]}
         initialDesigners={designers}
         initialLoadError={loadError}
         historyStartDate={historyStartDate}

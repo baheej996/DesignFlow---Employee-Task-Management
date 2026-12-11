@@ -87,8 +87,9 @@ export function AddTaskForm({
   const [formError, setFormError] = useState<string | null>(null);
   const focusRowId = useRef<string | null>(null);
 
-  // Keep a row's designer valid if the designer list changes.
+  // "" means unassigned. Keep a row's designer valid if the designer list changes.
   function resolveDesignerId(id: string) {
+    if (id === "") return "";
     return activeDesigners.some((d) => d.id === id) ? id : defaultDesignerId;
   }
 
@@ -163,13 +164,6 @@ export function AddTaskForm({
     e.preventDefault();
     setFormError(null);
 
-    if (!defaultDesignerId) {
-      setFormError(
-        "Please add at least one active designer in Design Team first."
-      );
-      return;
-    }
-
     const payload = [];
     for (let i = 0; i < rows.length; i += 1) {
       const row = rows[i];
@@ -187,7 +181,7 @@ export function AddTaskForm({
       }
       payload.push({
         assignedDate,
-        designerId: resolveDesignerId(row.designerId),
+        designerId: resolveDesignerId(row.designerId) || null,
         description: row.description.trim(),
         priority: row.priority,
         itemCount: parsedItemCount,
@@ -281,8 +275,8 @@ export function AddTaskForm({
             {noDesigners ? (
               <div className="flex items-center justify-between gap-3 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3.5 py-2.5 text-xs text-indigo-900">
                 <span>
-                  No active designers found. Add a designer before assigning
-                  tasks.
+                  No active designers found. Tasks will be saved as Unassigned
+                  until you add a designer.
                 </span>
                 <Link
                   href="/team"
@@ -391,23 +385,20 @@ export function AddTaskForm({
                         </label>
                         <select
                           id={`task-designer-${id}`}
-                          required
                           value={designerId}
-                          disabled={noDesigners}
                           onChange={(e) =>
                             updateRow(id, { designerId: e.target.value })
                           }
-                          className={inputClass}
+                          className={`${inputClass} ${
+                            designerId === "" ? "text-slate-500" : ""
+                          }`}
                         >
-                          {noDesigners ? (
-                            <option value="">No active designers</option>
-                          ) : (
-                            activeDesigners.map((designer) => (
-                              <option key={designer.id} value={designer.id}>
-                                {designer.name}
-                              </option>
-                            ))
-                          )}
+                          <option value="">Unassigned</option>
+                          {activeDesigners.map((designer) => (
+                            <option key={designer.id} value={designer.id}>
+                              {designer.name}
+                            </option>
+                          ))}
                         </select>
                       </div>
 
@@ -525,7 +516,7 @@ export function AddTaskForm({
             </button>
             <button
               type="submit"
-              disabled={submitting || noDesigners}
+              disabled={submitting}
               className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white shadow-xs hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50 transition-colors cursor-pointer"
             >
               <Plus className="h-4 w-4" />

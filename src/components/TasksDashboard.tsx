@@ -21,6 +21,7 @@ import { AddTaskForm } from "./AddTaskForm";
 import { EditTaskModal } from "./EditTaskModal";
 import { ExportDailyReportModal } from "./ExportDailyReportModal";
 import { TaskReviewModal } from "./TaskReviewModal";
+import { UnassignedTasksPanel } from "./UnassignedTasksPanel";
 import {
   DesignerAvatar,
   ItemCountBadge,
@@ -176,25 +177,42 @@ export function TasksDashboard({
   const [busyTaskIds, setBusyTaskIds] = useState<Record<string, boolean>>({});
   const [toast, setToast] = useState<ToastNotification | null>(null);
 
+  // Unassigned tasks live in their own panel; the table and KPIs show assigned ones.
+  const { assignedTasks, unassignedTasks } = useMemo(() => {
+    const assigned: TaskItem[] = [];
+    const unassigned: TaskItem[] = [];
+    for (const task of tasks) {
+      if (task.designer_id) assigned.push(task);
+      else unassigned.push(task);
+    }
+    // Oldest first, so the longest-waiting tasks are at the top of the panel.
+    unassigned.sort(
+      (a, b) =>
+        a.assigned_date.localeCompare(b.assigned_date) ||
+        a.created_at.localeCompare(b.created_at)
+    );
+    return { assignedTasks: assigned, unassignedTasks: unassigned };
+  }, [tasks]);
+
   const stats = useMemo(() => {
     let pending = 0;
     let completed = 0;
 
-    for (const task of tasks) {
+    for (const task of assignedTasks) {
       if (task.is_completed) completed += 1;
       else pending += 1;
     }
 
     return {
-      total: tasks.length,
+      total: assignedTasks.length,
       pending,
       completed,
     };
-  }, [tasks]);
+  }, [assignedTasks]);
 
   const filteredTasks = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    return tasks.filter((task) => {
+    return assignedTasks.filter((task) => {
       if (statusFilter === "pending" && task.is_completed) return false;
       if (statusFilter === "completed" && !task.is_completed) return false;
       if (designerFilter !== "all" && task.designer_id !== designerFilter) {
@@ -223,7 +241,7 @@ export function TasksDashboard({
       return true;
     });
   }, [
-    tasks,
+    assignedTasks,
     statusFilter,
     designerFilter,
     priorityFilter,
@@ -279,7 +297,7 @@ export function TasksDashboard({
     router.refresh();
 
     const designerNames = [
-      ...new Set(created.map((t) => t.designer?.name ?? "selected designer")),
+      ...new Set(created.map((t) => t.designer?.name ?? "Unassigned")),
     ];
     showToast({
       tone: "success",
@@ -338,15 +356,17 @@ export function TasksDashboard({
     }
   }
 
+  /** Assigns, reassigns or ("" designer) unassigns a task. */
   async function handleQuickReassign(task: TaskItem, newDesignerId: string) {
-    if (newDesignerId === task.designer_id) return;
+    if (newDesignerId === (task.designer_id ?? "")) return;
+    const wasUnassigned = !task.designer_id;
     setTaskBusy(task.id, true);
 
     try {
       const response = await fetch(`/api/tasks/${task.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ designerId: newDesignerId }),
+        body: JSON.stringify({ designerId: newDesignerId || null }),
       });
 
       const data = (await response.json()) as {
@@ -362,11 +382,26 @@ export function TasksDashboard({
         prev.map((t) => (t.id === task.id ? data.task! : t))
       );
       router.refresh();
-      showToast({
-        tone: "success",
-        title: "Designer Updated",
-        detail: `Reassigned to ${data.task.designer?.name ?? "selected designer"} (dashboard only).`,
-      });
+      const designerName = data.task.designer?.name ?? "selected designer";
+      showToast(
+        !data.task.designer_id
+          ? {
+              tone: "info",
+              title: "Task Unassigned",
+              detail: "Moved to the Unassigned Tasks panel.",
+            }
+          : wasUnassigned
+            ? {
+                tone: "success",
+                title: "Task Assigned",
+                detail: `Assigned to ${designerName}.`,
+              }
+            : {
+                tone: "success",
+                title: "Designer Updated",
+                detail: `Reassigned to ${designerName} (dashboard only).`,
+              }
+      );
     } catch (err) {
       showToast({
         tone: "error",
@@ -497,6 +532,9 @@ export function TasksDashboard({
         </div>
       ) : null}
 
+      {/* Two columns on wide screens: tasks on the left, unassigned panel on the right */}
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem] items-start">
+      <div className="min-w-0 space-y-6">
       {/* Summary KPI Cards */}
       <div className="grid grid-cols-3 gap-3 sm:gap-4">
         <button
@@ -704,16 +742,16 @@ export function TasksDashboard({
               <ClipboardList className="h-5 w-5" />
             </div>
             <p className="text-sm font-medium text-slate-900">
-              {tasks.length === 0
+              {assignedTasks.length === 0
                 ? "No tasks assigned yet"
                 : "No tasks match your filters"}
             </p>
             <p className="text-xs text-slate-500 mt-1">
-              {tasks.length === 0
+              {assignedTasks.length === 0
                 ? "Click Add New Task to create your team's first task."
                 : "Try clearing the search query or switching status tabs."}
             </p>
-            {tasks.length === 0 ? (
+            {assignedTasks.length === 0 ? (
               <button
                 type="button"
                 onClick={() => setIsAddModalOpen(true)}
@@ -780,13 +818,14 @@ export function TasksDashboard({
                             />
                             <select
                               aria-label={`Change designer for task`}
-                              value={task.designer_id}
+                              value={task.designer_id ?? ""}
                               disabled={isBusy}
                               onChange={(e) =>
                                 handleQuickReassign(task, e.target.value)
                               }
                               className="max-w-[145px] truncate rounded-md border border-transparent bg-transparent py-1 px-1.5 text-xs font-medium text-slate-800 hover:border-slate-300 hover:bg-white focus:border-indigo-500 focus:bg-white focus:outline-none cursor-pointer"
                             >
+                              <option value="">Unassign</option>
                               {designers
                                 .filter(
                                   (d) => d.is_active || d.id === task.designer_id
@@ -952,13 +991,14 @@ export function TasksDashboard({
                         />
                         <select
                           aria-label="Reassign designer"
-                          value={task.designer_id}
+                          value={task.designer_id ?? ""}
                           disabled={isBusy}
                           onChange={(e) =>
                             handleQuickReassign(task, e.target.value)
                           }
                           className="max-w-[165px] truncate rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:outline-none"
                         >
+                          <option value="">Unassign</option>
                           {designers
                             .filter(
                               (d) => d.is_active || d.id === task.designer_id
@@ -1136,6 +1176,23 @@ export function TasksDashboard({
           </>
         )}
       </section>
+      </div>
+
+      <aside
+        className={`xl:sticky xl:top-6 ${
+          unassignedTasks.length > 0 ? "order-first xl:order-none" : ""
+        }`}
+      >
+        <UnassignedTasksPanel
+          tasks={unassignedTasks}
+          designers={designers}
+          busyTaskIds={busyTaskIds}
+          onAssign={handleQuickReassign}
+          onOpenTask={setEditingTask}
+          formatDate={formatDate}
+        />
+      </aside>
+      </div>
 
       {isAddModalOpen ? (
         <AddTaskForm

@@ -120,6 +120,7 @@ export function buildMonthlyReport(
 
   for (const task of tasks) {
     if (!task.assigned_date.startsWith(month)) continue;
+    if (!task.designer_id) continue; // unassigned tasks count for no designer
     const row = rowFor(task.designer_id, task.designer?.name ?? "");
     row.tasksAssigned += 1;
     if (task.is_completed) row.tasksCompleted += 1;

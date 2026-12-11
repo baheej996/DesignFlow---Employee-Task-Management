@@ -141,7 +141,8 @@ export function prepareDailyWorkReportData(
   const groupMap = new Map<string, DailyReportDesignerGroup>();
 
   for (const task of completedTasks) {
-    const designerName = task.designer?.name ?? "Unknown Designer";
+    const designerName =
+      task.designer?.name ?? (task.designer_id ? "Unknown Designer" : "Unassigned");
     const key = task.designer_id || designerName.toLowerCase();
     let group = groupMap.get(key);
     if (!group) {

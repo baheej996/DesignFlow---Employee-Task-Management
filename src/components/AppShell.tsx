@@ -27,6 +27,8 @@ interface AppShellProps {
   managerEmail: string;
   /** "designer" shows the read-only designer navigation. */
   variant?: "manager" | "designer";
+  /** Use the full page width with slimmer side padding (task dashboard). */
+  wide?: boolean;
   children: React.ReactNode;
 }
 
@@ -45,6 +47,7 @@ export function AppShell({
   managerName,
   managerEmail,
   variant = "manager",
+  wide = false,
   children,
 }: AppShellProps) {
   const NAV_ITEMS =
@@ -350,8 +353,14 @@ export function AppShell({
       ) : null}
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-        <div className="mx-auto max-w-7xl">{children}</div>
+      <main
+        className={`flex-1 min-w-0 py-6 sm:py-8 ${
+          wide ? "px-3 sm:px-4 lg:px-5" : "px-4 sm:px-6 lg:px-8"
+        }`}
+      >
+        <div className={`mx-auto ${wide ? "max-w-[1800px]" : "max-w-7xl"}`}>
+          {children}
+        </div>
       </main>
     </div>
   );

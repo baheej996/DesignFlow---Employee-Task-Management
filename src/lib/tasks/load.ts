@@ -25,19 +25,35 @@ export function daysAgoDateString(days: number): string {
   return `${y}-${m}-${day}`;
 }
 
+/** The day before a YYYY-MM-DD date. */
+export function previousDateString(dateStr: string): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const date = new Date(y, m - 1, d - 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
+    date.getDate()
+  ).padStart(2, "0")}`;
+}
+
 /**
  * Loads tasks newest first, paging past Supabase's 1,000-row limit.
  * `from` / `to` are inclusive YYYY-MM-DD bounds on assigned_date.
  */
 export async function loadTasks(
   supabase: ServerSupabase,
-  filters: { from?: string | null; to?: string | null; designerId?: string | null } = {}
+  filters: {
+    from?: string | null;
+    to?: string | null;
+    designerId?: string | null;
+    /** Only tasks with no designer. */
+    unassigned?: boolean;
+  } = {}
 ): Promise<{ tasks: TaskItem[]; error: string | null }> {
   const { data, error } = await fetchAllRows<Record<string, unknown>>(() => {
     let query = supabase.from("tasks").select(TASK_SELECT);
     if (filters.from) query = query.gte("assigned_date", filters.from);
     if (filters.to) query = query.lte("assigned_date", filters.to);
     if (filters.designerId) query = query.eq("designer_id", filters.designerId);
+    if (filters.unassigned) query = query.is("designer_id", null);
     return query
       .order("assigned_date", { ascending: false })
       .order("created_at", { ascending: false })

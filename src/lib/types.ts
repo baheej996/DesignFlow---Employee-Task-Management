@@ -104,7 +104,8 @@ export interface TaskReviewFields {
 export interface TaskItem extends TaskReviewFields {
   id: string;
   assigned_date: string;
-  designer_id: string;
+  /** null while the task is unassigned (migration 0007). */
+  designer_id: string | null;
   description: string;
   priority: TaskPriority;
   /** Number of items delivered under this task (migration 0004). Optional until applied. */

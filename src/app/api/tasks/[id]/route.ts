@@ -50,14 +50,15 @@ export async function PATCH(
   }
 
   if ("designerId" in body) {
+    // null or "" moves the task back to unassigned.
     const designerId = String(body.designerId ?? "").trim();
-    if (!UUID_REGEX.test(designerId)) {
+    if (designerId && !UUID_REGEX.test(designerId)) {
       return NextResponse.json(
         { error: "Invalid designer ID." },
         { status: 400 }
       );
     }
-    updates.designer_id = designerId;
+    updates.designer_id = designerId || null;
   }
 
   if ("description" in body) {

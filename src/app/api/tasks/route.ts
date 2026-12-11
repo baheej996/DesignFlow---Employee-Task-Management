@@ -89,7 +89,8 @@ function parseTaskInput(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(assignedDate)) {
     return { error: "Please select a valid assignment date (YYYY-MM-DD)." };
   }
-  if (!UUID_REGEX.test(designerId)) {
+  // An empty or missing designer saves the task as unassigned.
+  if (designerId && !UUID_REGEX.test(designerId)) {
     return { error: "Please select a valid designer." };
   }
   if (!description) {
@@ -206,7 +207,7 @@ export async function POST(request: NextRequest) {
   if (toInsert.length > 0) {
     const insertPayload = toInsert.map((t) => ({
       assigned_date: t.assignedDate,
-      designer_id: t.designerId,
+      designer_id: t.designerId || null,
       description: t.description,
       priority: t.priority,
       // Only sent when not the default, so task creation keeps working before

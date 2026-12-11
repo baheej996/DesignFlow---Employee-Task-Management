@@ -95,6 +95,7 @@ export function CategoryAnalytics({
     }
 
     for (const task of dateFilteredTasks) {
+      if (!task.designer_id) continue; // unassigned tasks have no designer row
       let row = map.get(task.designer_id);
       if (!row) {
         row = {
@@ -189,7 +190,9 @@ export function CategoryAnalytics({
       }
 
       bucket.tasks.push(task);
-      bucket.designers.add(task.designer?.name ?? "Unknown Designer");
+      bucket.designers.add(
+        task.designer?.name ?? (task.designer_id ? "Unknown Designer" : "Unassigned")
+      );
       bucket.countsByCategory[task.priority] += 1;
       if (task.is_completed) bucket.completedCount += 1;
       else bucket.pendingCount += 1;
@@ -684,7 +687,8 @@ export function CategoryAnalytics({
                         </p>
                         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
                           <span className="font-medium text-slate-700">
-                            {task.designer?.name ?? "Unknown Designer"}
+                            {task.designer?.name ??
+                              (task.designer_id ? "Unknown Designer" : "Unassigned")}
                           </span>
                           <span>•</span>
                           <span
