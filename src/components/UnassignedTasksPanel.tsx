@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Inbox, UserCheck } from "lucide-react";
+import { Inbox, Pencil, Plus, Trash2, UserCheck } from "lucide-react";
 import {
   ItemCountBadge,
   PriorityBadge,
@@ -19,17 +19,26 @@ interface UnassignedTasksPanelProps {
   designers: Designer[];
   busyTaskIds: Record<string, boolean>;
   onAssign: (task: TaskItem, designerId: string) => void;
-  onOpenTask: (task: TaskItem) => void;
+  onAddTask: () => void;
+  onEditTask: (task: TaskItem) => void;
+  /** Id of the task awaiting delete confirmation, shared with the task table. */
+  confirmDeleteId: string | null;
+  onConfirmDelete: (taskId: string | null) => void;
+  onDeleteTask: (taskId: string) => void;
   formatDate: (date: string) => string;
 }
 
-/** Lists tasks with no designer, with a quick way to assign each one. */
+/** Lists tasks with no designer: add, edit, delete, and assign each one. */
 export function UnassignedTasksPanel({
   tasks,
   designers,
   busyTaskIds,
   onAssign,
-  onOpenTask,
+  onAddTask,
+  onEditTask,
+  confirmDeleteId,
+  onConfirmDelete,
+  onDeleteTask,
   formatDate,
 }: UnassignedTasksPanelProps) {
   const activeDesigners = designers.filter((d) => d.is_active);
@@ -51,15 +60,26 @@ export function UnassignedTasksPanel({
             Unassigned Tasks
           </h2>
         </div>
-        <span
-          className={`inline-flex min-w-6 justify-center rounded-full px-2 py-0.5 text-xs font-semibold ${
-            tasks.length > 0
-              ? "bg-amber-100 text-amber-800"
-              : "bg-slate-100 text-slate-500"
-          }`}
-        >
-          {tasks.length}
-        </span>
+        <div className="flex shrink-0 items-center gap-2">
+          <span
+            className={`inline-flex min-w-6 justify-center rounded-full px-2 py-0.5 text-xs font-semibold ${
+              tasks.length > 0
+                ? "bg-amber-100 text-amber-800"
+                : "bg-slate-100 text-slate-500"
+            }`}
+          >
+            {tasks.length}
+          </span>
+          <button
+            type="button"
+            onClick={onAddTask}
+            title="Add unassigned tasks"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition-colors cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add
+          </button>
+        </div>
       </div>
 
       {tasks.length === 0 ? (
@@ -76,14 +96,59 @@ export function UnassignedTasksPanel({
             const selected = picked[task.id] ?? "";
             return (
               <li key={task.id} className="px-4 py-3 space-y-2">
-                <button
-                  type="button"
-                  onClick={() => onOpenTask(task)}
-                  title="Edit task"
-                  className="block w-full text-left text-sm leading-snug text-slate-800 break-words hover:text-indigo-700 hover:underline underline-offset-2 cursor-pointer"
-                >
-                  {task.description}
-                </button>
+                <div className="flex items-start gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onEditTask(task)}
+                    title="Edit task"
+                    className="min-w-0 flex-1 text-left text-sm leading-snug text-slate-800 break-words hover:text-indigo-700 hover:underline underline-offset-2 cursor-pointer"
+                  >
+                    {task.description}
+                  </button>
+
+                  {confirmDeleteId === task.id ? (
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => onDeleteTask(task.id)}
+                        className="rounded bg-rose-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
+                      >
+                        Delete
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onConfirmDelete(null)}
+                        className="rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex shrink-0 items-center -mr-1.5 -mt-1">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => onEditTask(task)}
+                        title="Edit task"
+                        aria-label={`Edit "${task.description}"`}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 transition-colors cursor-pointer"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => onConfirmDelete(task.id)}
+                        title="Delete task"
+                        aria-label={`Delete "${task.description}"`}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-[11px] font-medium text-slate-500">

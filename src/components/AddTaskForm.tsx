@@ -76,7 +76,8 @@ export function AddTaskForm({
   onTasksCreated,
 }: AddTaskFormProps) {
   const activeDesigners = designers.filter((d) => d.is_active);
-  const defaultDesignerId = activeDesigners[0]?.id ?? "";
+  // New tasks start as Unassigned ("").
+  const defaultDesignerId = "";
 
   const [assignedDate, setAssignedDate] = useState<string>(getTodayDateString);
   const [isCompleted, setIsCompleted] = useState<boolean>(false);

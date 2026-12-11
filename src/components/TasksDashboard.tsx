@@ -1188,7 +1188,11 @@ export function TasksDashboard({
           designers={designers}
           busyTaskIds={busyTaskIds}
           onAssign={handleQuickReassign}
-          onOpenTask={setEditingTask}
+          onAddTask={() => setIsAddModalOpen(true)}
+          onEditTask={setEditingTask}
+          confirmDeleteId={confirmDeleteId}
+          onConfirmDelete={setConfirmDeleteId}
+          onDeleteTask={handleDeleteTask}
           formatDate={formatDate}
         />
       </aside>
