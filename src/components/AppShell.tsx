@@ -8,6 +8,7 @@ import {
   CheckSquare,
   Download,
   Layers,
+  Lock,
   LogOut,
   Menu,
   PanelLeftClose,
@@ -16,6 +17,8 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { lockPagesAction } from "@/app/unlock/actions";
+import { isLockedPath } from "@/lib/page-lock-paths";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -53,6 +56,7 @@ export function AppShell({
   const NAV_ITEMS =
     variant === "designer" ? DESIGNER_NAV_ITEMS : MANAGER_NAV_ITEMS;
   const pathname = usePathname();
+  const showLock = variant === "manager" && isLockedPath(pathname);
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -177,6 +181,21 @@ export function AppShell({
             ) : null}
           </div>
 
+          {showLock ? (
+            <form action={lockPagesAction}>
+              <button
+                type="submit"
+                title={isCompact ? "Lock Pages" : "Lock this page again (needs the secret code to reopen)"}
+                className={`w-full inline-flex items-center justify-center rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 hover:bg-amber-100 transition-colors cursor-pointer ${
+                  isCompact ? "" : "gap-2"
+                }`}
+              >
+                <Lock className="h-4 w-4 shrink-0" />
+                {!isCompact ? <span>Lock Pages</span> : null}
+              </button>
+            </form>
+          ) : null}
+
           <form action="/auth/signout" method="post">
             <button
               type="submit"
@@ -295,6 +314,19 @@ export function AppShell({
                 <Download className="h-3.5 w-3.5" />
                 <span>Install</span>
               </button>
+            ) : null}
+            {showLock ? (
+              <form action={lockPagesAction}>
+                <button
+                  type="submit"
+                  aria-label="Lock pages"
+                  title="Lock pages"
+                  className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100 cursor-pointer"
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  <span>Lock</span>
+                </button>
+              </form>
             ) : null}
             <span
               title={`${displayName} (${managerEmail})`}

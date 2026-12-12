@@ -1,17 +1,12 @@
 // A shared secret code that guards every page except the task dashboard.
 // Checked on the server (proxy + server action); the code never reaches the browser.
+// Server only: never import this file from client components.
+import { isLockedPath } from "./page-lock-paths";
+
+export { isLockedPath };
 
 export const PAGE_LOCK_COOKIE = "df_page_unlock";
 export const PAGE_LOCK_MAX_AGE = 60 * 60 * 12; // stay unlocked for 12 hours
-
-// Pages that need the code. The dashboard ("/"), login and setup stay open.
-const LOCKED_PREFIXES = ["/team", "/reports", "/performance"];
-
-export function isLockedPath(pathname: string) {
-  return LOCKED_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
-  );
-}
 
 function pageLockCode() {
   return process.env.PAGE_LOCK_CODE || "751030";

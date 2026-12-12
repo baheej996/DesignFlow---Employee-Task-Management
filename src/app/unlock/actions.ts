@@ -36,3 +36,9 @@ export async function unlockAction(
 
   redirect(next);
 }
+
+export async function lockPagesAction() {
+  const cookieStore = await cookies();
+  cookieStore.delete(PAGE_LOCK_COOKIE);
+  redirect("/");
+}
