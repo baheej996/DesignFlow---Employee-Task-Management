@@ -11,6 +11,7 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
+import { DueTimeSelect } from "./ui/DueTimeSelect";
 import { TextCaseButtons } from "./ui/TextCaseButtons";
 import {
   MAX_BULK_TASKS,
@@ -477,7 +478,7 @@ export function AddTaskForm({
 
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-[10rem_8.5rem_minmax(0,1fr)] gap-3 items-end">
+                    <div className="grid grid-cols-2 sm:grid-cols-[10rem_8.5rem] gap-3 items-end">
                       <div className="min-w-0">
                         <label
                           htmlFor={`task-due-date-${id}`}
@@ -512,30 +513,16 @@ export function AddTaskForm({
                         >
                           Due Time
                         </label>
-                        <input
+                        <DueTimeSelect
                           id={`task-due-time-${id}`}
-                          type="time"
                           disabled={!row.dueDate}
                           value={row.dueTime}
-                          onChange={(e) =>
-                            updateRow(id, { dueTime: e.target.value })
-                          }
-                          title={
-                            row.dueDate
-                              ? "Leave empty for end of day"
-                              : "Pick a due date first"
-                          }
+                          onChange={(dueTime) => updateRow(id, { dueTime })}
                           className={`${inputClass} ${
-                            row.dueTime ? "" : "text-slate-400"
+                            row.dueTime ? "" : "text-slate-500"
                           }`}
                         />
                       </div>
-
-                      <p className="col-span-2 sm:col-span-1 pb-2 text-[11px] text-slate-400">
-                        {row.dueDate && !row.dueTime
-                          ? "No time set: due at the end of the day."
-                          : null}
-                      </p>
                     </div>
 
                     <div>

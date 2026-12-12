@@ -49,7 +49,7 @@ export function UnassignedTasksPanel({
   return (
     <section
       aria-labelledby="unassigned-title"
-      className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden flex flex-col xl:max-h-[calc(100vh-4rem)]"
+      className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden flex flex-col min-h-0"
     >
       <div className="flex items-center justify-between gap-2 px-4 py-3.5 border-b border-slate-200">
         <div className="flex items-center gap-2 min-w-0">

@@ -22,6 +22,7 @@ import { EditTaskModal } from "./EditTaskModal";
 import { ExportDailyReportModal } from "./ExportDailyReportModal";
 import { TaskReviewModal } from "./TaskReviewModal";
 import { UnassignedTasksPanel } from "./UnassignedTasksPanel";
+import { DueSoonPanel } from "./DueSoonPanel";
 import {
   DesignerAvatar,
   DueDateBadge,
@@ -1193,7 +1194,7 @@ export function TasksDashboard({
       </div>
 
       <aside
-        className={`xl:sticky xl:top-6 ${
+        className={`flex flex-col gap-4 xl:sticky xl:top-6 xl:max-h-[calc(100vh-3rem)] ${
           unassignedTasks.length > 0 ? "order-first xl:order-none" : ""
         }`}
       >
@@ -1208,6 +1209,12 @@ export function TasksDashboard({
           onConfirmDelete={setConfirmDeleteId}
           onDeleteTask={handleDeleteTask}
           formatDate={formatDate}
+        />
+        <DueSoonPanel
+          tasks={tasks}
+          busyTaskIds={busyTaskIds}
+          onToggleComplete={handleToggleComplete}
+          onOpenTask={setReviewingTask}
         />
       </aside>
       </div>

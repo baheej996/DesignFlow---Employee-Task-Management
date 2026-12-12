@@ -30,7 +30,7 @@ function subscribe(listener: () => void) {
 }
 
 /** Current time in ms, ticking every second; null during server render and hydration. */
-function useNow(): number | null {
+export function useNow(): number | null {
   return useSyncExternalStore(
     subscribe,
     () => now,
