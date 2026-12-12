@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { DesignerAvatar } from "./ui/Badges";
+import { ErpLinksSection } from "./ErpLinksSection";
 import {
   COLOR_TOKENS,
   type ColorToken,
@@ -553,6 +554,13 @@ export function TeamManager({
           </div>
         )}
       </section>
+
+      <ErpLinksSection
+        designers={designers}
+        onDesignerUpdated={(updated) =>
+          setDesigners((prev) => prev.map((d) => (d.id === updated.id ? updated : d)))
+        }
+      />
 
       {/* Manager Accounts */}
       <section className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">

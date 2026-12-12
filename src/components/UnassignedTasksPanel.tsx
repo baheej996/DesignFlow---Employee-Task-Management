@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Inbox, Pencil, Plus, Trash2, UserCheck } from "lucide-react";
 import {
   DueDateBadge,
+  ErpStatusBadge,
   ItemCountBadge,
   PriorityBadge,
   WorkSourceBadge,
@@ -159,6 +160,7 @@ export function UnassignedTasksPanel({
                   <DueDateBadge task={task} />
                   <WorkSourceBadge source={getWorkSource(task)} />
                   <ItemCountBadge count={getItemCount(task)} />
+                  <ErpStatusBadge task={task} />
                   {task.is_completed ? (
                     <span className="inline-flex items-center rounded-md bg-emerald-100/80 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800">
                       Completed

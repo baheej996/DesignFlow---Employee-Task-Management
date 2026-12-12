@@ -26,6 +26,7 @@ import { DueSoonPanel } from "./DueSoonPanel";
 import {
   DesignerAvatar,
   DueDateBadge,
+  ErpStatusBadge,
   ItemCountBadge,
   PriorityBadge,
   ReviewStatusBadge,
@@ -310,15 +311,62 @@ export function TasksDashboard({
     const designerNames = [
       ...new Set(created.map((t) => t.designer?.name ?? "Unassigned")),
     ];
+    const erpNote = describeErpResults(created);
     showToast({
-      tone: "success",
+      tone: erpNote?.problem ? "warning" : "success",
       title: created.length === 1 ? "Task Added" : `${created.length} Tasks Added`,
       detail: `Assigned to ${
         designerNames.length <= 3
           ? designerNames.join(", ")
           : `${designerNames.length} designers`
-      }.`,
+      }.${erpNote ? ` ${erpNote.text}` : ""}`,
     });
+  }
+
+  /** Summary of how tasks marked "Add to ERP" fared, or null if none were. */
+  function describeErpResults(
+    list: TaskItem[]
+  ): { text: string; problem: boolean } | null {
+    const marked = list.filter((t) => t.sync_to_erp && t.designer_id);
+    if (marked.length === 0) return null;
+    const synced = marked.filter((t) => t.external_sync_status === "synced").length;
+    const notSent = marked.length - synced;
+    if (notSent === 0) {
+      return { text: synced === 1 ? "Added to the ERP." : `All ${synced} added to the ERP.`, problem: false };
+    }
+    const reason = marked.find((t) => t.external_sync_status !== "synced")?.external_sync_error;
+    return {
+      text: `${notSent} not added to the ERP${reason ? `: ${reason}` : "."}`,
+      problem: true,
+    };
+  }
+
+  async function handleSendToErp(task: TaskItem) {
+    setTaskBusy(task.id, true);
+    try {
+      const response = await fetch(`/api/tasks/${task.id}/erp-sync`, { method: "POST" });
+      const data = (await response.json()) as { task?: TaskItem; error?: string };
+      if (!response.ok || !data.task) {
+        throw new Error(data.error || "Failed to send to the ERP.");
+      }
+      setTasks((prev) => prev.map((t) => (t.id === task.id ? data.task! : t)));
+      const ok = data.task.external_sync_status === "synced";
+      showToast({
+        tone: ok ? "success" : "error",
+        title: ok ? "Added to ERP" : "Not Added to ERP",
+        detail: ok
+          ? `"${data.task.description}" was created on the company ERP.`
+          : data.task.external_sync_error || "Please try again.",
+      });
+    } catch (err) {
+      showToast({
+        tone: "error",
+        title: "Not Added to ERP",
+        detail: err instanceof Error ? err.message : "Please try again.",
+      });
+    } finally {
+      setTaskBusy(task.id, false);
+    }
   }
 
   async function handleToggleComplete(task: TaskItem) {
@@ -394,6 +442,16 @@ export function TasksDashboard({
       );
       router.refresh();
       const designerName = data.task.designer?.name ?? "selected designer";
+      const erpNote =
+        wasUnassigned && data.task.designer_id ? describeErpResults([data.task]) : null;
+      if (erpNote) {
+        showToast({
+          tone: erpNote.problem ? "warning" : "success",
+          title: "Task Assigned",
+          detail: `Assigned to ${designerName}. ${erpNote.text}`,
+        });
+        return;
+      }
       showToast(
         !data.task.designer_id
           ? {
@@ -880,6 +938,11 @@ export function TasksDashboard({
                             <DueDateBadge task={task} />
                             <WorkSourceBadge source={getWorkSource(task)} />
                             <ItemCountBadge count={getItemCount(task)} />
+                            <ErpStatusBadge
+                              task={task}
+                              busy={isBusy}
+                              onSend={() => handleSendToErp(task)}
+                            />
                             {task.review_status ? (
                               <>
                                 <ReviewStatusBadge status={task.review_status} />
@@ -1043,6 +1106,11 @@ export function TasksDashboard({
                         </span>
                         <DueDateBadge task={task} />
                         <WorkSourceBadge source={getWorkSource(task)} />
+                        <ErpStatusBadge
+                          task={task}
+                          busy={isBusy}
+                          onSend={() => handleSendToErp(task)}
+                        />
                         {task.review_status ? (
                           <ReviewStatusBadge status={task.review_status} />
                         ) : null}

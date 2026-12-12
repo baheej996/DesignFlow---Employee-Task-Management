@@ -120,6 +120,91 @@ export function WorkSourceBadge({ source }: { source: WorkSource }) {
   );
 }
 
+/**
+ * Shows whether a task marked "Also add to ERP" reached the company ERP.
+ * Hidden for DesignFlow-only tasks. When `onSend` is given, a task that was
+ * not sent (or failed) can be sent again from the badge.
+ */
+export function ErpStatusBadge({
+  task,
+  onSend,
+  busy = false,
+}: {
+  task: {
+    sync_to_erp?: boolean;
+    designer_id: string | null;
+    external_sync_status: ExternalSyncStatus;
+    external_sync_error: string | null;
+    external_task_id: string | null;
+  };
+  onSend?: () => void;
+  busy?: boolean;
+}) {
+  if (!task.sync_to_erp) return null;
+
+  const base =
+    "inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[10px] font-medium";
+
+  if (task.external_sync_status === "synced") {
+    return (
+      <span
+        title={
+          task.external_task_id
+            ? `Added to the company ERP (ERP task #${task.external_task_id})`
+            : "Added to the company ERP"
+        }
+        className={`${base} border-emerald-200 bg-emerald-50 text-emerald-700`}
+      >
+        ERP ✓
+      </span>
+    );
+  }
+
+  if (task.external_sync_status === "syncing" || busy) {
+    return (
+      <span className={`${base} border-sky-200 bg-sky-50 text-sky-700`}>
+        ERP: sending…
+      </span>
+    );
+  }
+
+  if (!task.designer_id) {
+    return (
+      <span
+        title="Will be added to the company ERP once a designer is assigned"
+        className={`${base} border-slate-200 bg-slate-50 text-slate-500`}
+      >
+        ERP: after assigning
+      </span>
+    );
+  }
+
+  const failed = task.external_sync_status === "failed";
+  const label = failed ? "ERP failed" : "ERP: not sent";
+  const style = failed
+    ? "border-rose-200 bg-rose-50 text-rose-700"
+    : "border-amber-200 bg-amber-50 text-amber-800";
+  const title = task.external_sync_error || "Not added to the company ERP yet";
+
+  if (!onSend) {
+    return (
+      <span title={title} className={`${base} ${style}`}>
+        {label}
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={onSend}
+      title={`${title}\nClick to send to the ERP again.`}
+      className={`${base} ${style} hover:brightness-95 cursor-pointer`}
+    >
+      {label} · {failed ? "Retry" : "Send"}
+    </button>
+  );
+}
+
 const AVATAR_COLORS: Record<ColorToken, string> = {
   indigo: "bg-indigo-100 text-indigo-700 border-indigo-200",
   sky: "bg-sky-100 text-sky-700 border-sky-200",

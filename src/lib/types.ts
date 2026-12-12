@@ -102,12 +102,16 @@ export interface Designer {
   email: string | null;
   color_token: ColorToken;
   is_active: boolean;
+  /** ERP employee this designer is assigned as (migration 0010). */
+  erp_employee_id?: string | null;
+  erp_employee_name?: string | null;
   created_at: string;
   updated_at: string;
 }
 
 export type ExternalSyncStatus =
   | "pending"
+  | "syncing"
   | "synced"
   | "failed"
   | "not_configured";
@@ -153,6 +157,8 @@ export interface TaskItem extends TaskReviewFields {
   due_date?: string | null;
   /** Optional time of day for the due date, "HH:MM:SS" (migration 0009). */
   due_time?: string | null;
+  /** Whether this task is also created on the company ERP (migration 0010). */
+  sync_to_erp?: boolean;
   is_completed: boolean;
   completed_at: string | null;
   created_by: string | null;

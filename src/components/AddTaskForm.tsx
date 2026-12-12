@@ -51,6 +51,27 @@ interface TaskRow {
   dueDate: string;
   /** "HH:MM"; "" means end of the due day. */
   dueTime: string;
+  /** Also create this task on the company ERP. */
+  syncToErp: boolean;
+}
+
+const ERP_PREF_KEY = "designflow.syncToErp";
+
+/** The last "Add to ERP" choice, so new tasks start the way the manager left it. */
+function getErpPreference(): boolean {
+  try {
+    return localStorage.getItem(ERP_PREF_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function saveErpPreference(value: boolean) {
+  try {
+    localStorage.setItem(ERP_PREF_KEY, value ? "1" : "0");
+  } catch {
+    // Storage unavailable: the choice just isn't remembered.
+  }
 }
 
 function newRow(base?: Partial<TaskRow>): TaskRow {
@@ -60,6 +81,7 @@ function newRow(base?: Partial<TaskRow>): TaskRow {
     workSource: "inhouse",
     dueDate: "",
     dueTime: "",
+    syncToErp: false,
     ...base,
     description: base?.description ?? "",
     itemCount: base?.itemCount ?? "1",
@@ -83,7 +105,7 @@ export function AddTaskForm({
   const [assignedDate, setAssignedDate] = useState<string>(() => getLocalDateString());
   const [isCompleted, setIsCompleted] = useState<boolean>(false);
   const [rows, setRows] = useState<TaskRow[]>(() => [
-    newRow({ designerId: defaultDesignerId }),
+    newRow({ designerId: defaultDesignerId, syncToErp: getErpPreference() }),
   ]);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -144,6 +166,7 @@ export function AddTaskForm({
       workSource: last?.workSource,
       dueDate: last?.dueDate,
       dueTime: last?.dueTime,
+      syncToErp: last?.syncToErp,
       ...(copyFrom
         ? { description: copyFrom.description, itemCount: copyFrom.itemCount }
         : {}),
@@ -196,6 +219,7 @@ export function AddTaskForm({
         workSource: row.workSource,
         dueDate: row.dueDate || null,
         dueTime: (row.dueDate && row.dueTime) || null,
+        syncToErp: row.syncToErp,
         isCompleted,
         idempotencyKey: row.idempotencyKey,
       });
@@ -360,6 +384,26 @@ export function AddTaskForm({
                         Task {index + 1}
                       </span>
                       <div className="flex items-center gap-0.5">
+                        <label
+                          title="Also create this task on the company ERP (erp.vandmark.com)"
+                          className={`mr-1.5 inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium cursor-pointer select-none transition-colors ${
+                            row.syncToErp
+                              ? "border-indigo-300 bg-indigo-50 text-indigo-700"
+                              : "border-slate-200 bg-white text-slate-500 hover:text-slate-700"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={row.syncToErp}
+                            disabled={submitting}
+                            onChange={(e) => {
+                              updateRow(id, { syncToErp: e.target.checked });
+                              saveErpPreference(e.target.checked);
+                            }}
+                            className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                          />
+                          Add to ERP
+                        </label>
                         <button
                           type="button"
                           disabled={submitting || taskCount >= MAX_BULK_TASKS}

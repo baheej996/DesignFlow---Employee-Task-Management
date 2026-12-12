@@ -1,0 +1,202 @@
+/*
+ * SERVER ONLY. Sends DesignFlow tasks to the Vandmark ERP (create only).
+ *
+ * A task is sent once: it is claimed by switching it to "syncing" in a single
+ * conditional update, so parallel requests can never create it twice, and a
+ * task that is "synced" is never sent again. Edits in DesignFlow are not
+ * copied to the ERP.
+ */
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { getDueTime, getWorkSource } from "@/lib/types";
+import {
+  ErpError,
+  createErpTask,
+  findErpCompanyId,
+  isErpConfigured,
+  type ErpTaskInput,
+} from "./erp-client";
+
+/** In-house tasks always go under this ERP company. */
+const INHOUSE_COMPANY = process.env.VANDMARK_ERP_INHOUSE_COMPANY?.trim() || "Vandmark";
+/** The team's time zone; due dates/times in DesignFlow are local to it. */
+const UTC_OFFSET = process.env.VANDMARK_ERP_UTC_OFFSET?.trim() || "+05:30";
+/** A task stuck in "syncing" this long (e.g. a crashed request) may be retried. */
+const STALE_SYNC_MS = 3 * 60 * 1000;
+
+export type ErpSyncOutcome =
+  | { status: "synced"; externalTaskId: string | null }
+  | { status: "already_synced" }
+  | { status: "skipped"; reason: string }
+  | { status: "waiting"; reason: string }
+  | { status: "failed"; reason: string };
+
+/** Today's date in the team's time zone, YYYY-MM-DD. */
+function teamToday(now = new Date()): string {
+  const m = /^([+-])(\d{2}):(\d{2})$/.exec(UTC_OFFSET);
+  const offsetMin = m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : 330;
+  return new Date(now.getTime() + offsetMin * 60_000).toISOString().slice(0, 10);
+}
+
+/**
+ * ERP priority from how soon the task is due:
+ * overdue or under 6h → URGENT, under 24h → HIGH, under 3 days → MEDIUM, later → LOW.
+ * Tasks without a due date are sent as due today with MEDIUM.
+ */
+export function erpPriorityFor(
+  dueDate: string | null,
+  dueTime: string,
+  now = new Date()
+): ErpTaskInput["priority"] {
+  if (!dueDate) return "MEDIUM";
+  const deadline = new Date(`${dueDate}T${dueTime || "23:59"}:00${UTC_OFFSET}`);
+  const hours = (deadline.getTime() - now.getTime()) / 3_600_000;
+  if (hours < 6) return "URGENT";
+  if (hours < 24) return "HIGH";
+  if (hours < 72) return "MEDIUM";
+  return "LOW";
+}
+
+interface TaskRow {
+  id: string;
+  description: string;
+  due_date: string | null;
+  due_time: string | null;
+  work_source: string | null;
+  sync_to_erp: boolean | null;
+  designer_id: string | null;
+  external_idempotency_key: string;
+  external_sync_status: string;
+  designer: { name: string; erp_employee_id: string | null } | null;
+}
+
+async function setStatus(
+  supabase: SupabaseClient,
+  taskId: string,
+  status: "pending" | "failed" | "not_configured",
+  message: string
+) {
+  await supabase
+    .from("tasks")
+    .update({ external_sync_status: status, external_sync_error: message })
+    .eq("id", taskId)
+    .neq("external_sync_status", "synced");
+}
+
+async function log(
+  supabase: SupabaseClient,
+  task: TaskRow,
+  status: "synced" | "failed" | "not_configured",
+  details: { externalTaskId?: string | null; message?: string; httpStatus?: number; summary?: Record<string, unknown> }
+) {
+  await supabase.from("integration_logs").insert({
+    task_id: task.id,
+    idempotency_key: task.external_idempotency_key,
+    adapter_mode: "rest_api",
+    status,
+    external_task_id: details.externalTaskId ?? null,
+    request_summary: { target: "vandmark_erp", ...(details.summary ?? {}) },
+    response_status: details.httpStatus ?? null,
+    error_message: details.message ?? null,
+  });
+}
+
+/** Sends one task to the ERP if it is marked for it and not yet sent. */
+export async function syncTaskToErp(
+  supabase: SupabaseClient,
+  taskId: string
+): Promise<ErpSyncOutcome> {
+  const { data, error } = await supabase
+    .from("tasks")
+    .select(
+      "id, description, due_date, due_time, work_source, sync_to_erp, designer_id, external_idempotency_key, external_sync_status, designer:designers ( name, erp_employee_id )"
+    )
+    .eq("id", taskId)
+    .single();
+  if (error || !data) {
+    return { status: "failed", reason: error?.message || "Task not found." };
+  }
+  const task = data as unknown as TaskRow;
+
+  if (!task.sync_to_erp) return { status: "skipped", reason: "Task is DesignFlow only." };
+  if (task.external_sync_status === "synced") return { status: "already_synced" };
+
+  if (!task.designer_id || !task.designer) {
+    const reason = "Waiting for a designer to be assigned.";
+    await setStatus(supabase, task.id, "pending", reason);
+    return { status: "waiting", reason };
+  }
+  if (!task.designer.erp_employee_id) {
+    const reason = `${task.designer.name} is not linked to an ERP employee (Team page).`;
+    await setStatus(supabase, task.id, "not_configured", reason);
+    return { status: "waiting", reason };
+  }
+  if (!isErpConfigured()) {
+    const reason = "ERP login is not set up yet.";
+    await setStatus(supabase, task.id, "not_configured", reason);
+    return { status: "waiting", reason };
+  }
+
+  // Claim the task: only one request can move it to "syncing".
+  const nowIso = new Date().toISOString();
+  const staleBefore = new Date(Date.now() - STALE_SYNC_MS).toISOString();
+  const { data: claimed, error: claimError } = await supabase
+    .from("tasks")
+    .update({ external_sync_status: "syncing", external_sync_error: null, external_synced_at: nowIso })
+    .eq("id", task.id)
+    .eq("sync_to_erp", true)
+    .or(
+      `external_sync_status.in.(pending,failed,not_configured),and(external_sync_status.eq.syncing,external_synced_at.lt.${staleBefore})`
+    )
+    .select("id");
+  if (claimError) return { status: "failed", reason: claimError.message };
+  if (!claimed || claimed.length === 0) {
+    return { status: "skipped", reason: "Task is already being sent." };
+  }
+
+  const dueTime = getDueTime(task);
+  const isInhouse = getWorkSource(task) === "inhouse";
+  const summary = {
+    designer: task.designer.name,
+    erpEmployeeId: task.designer.erp_employee_id,
+    type: isInhouse ? "inhouse" : "project",
+  };
+
+  try {
+    const input: ErpTaskInput = {
+      title: task.description,
+      dueDate: task.due_date || teamToday(),
+      dueTime: task.due_date ? dueTime : "",
+      assignedTo: task.designer.erp_employee_id,
+      priority: erpPriorityFor(task.due_date, dueTime),
+      companyId: isInhouse ? await findErpCompanyId(INHOUSE_COMPANY) : null,
+    };
+    const externalTaskId = await createErpTask(input);
+
+    await supabase
+      .from("tasks")
+      .update({
+        external_sync_status: "synced",
+        external_task_id: externalTaskId,
+        external_sync_error: null,
+        external_synced_at: new Date().toISOString(),
+      })
+      .eq("id", task.id);
+    await log(supabase, task, "synced", {
+      externalTaskId,
+      summary: { ...summary, priority: input.priority, dueDate: input.dueDate },
+    });
+    return { status: "synced", externalTaskId };
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : "Sending to the ERP failed.";
+    await supabase
+      .from("tasks")
+      .update({ external_sync_status: "failed", external_sync_error: reason })
+      .eq("id", task.id);
+    await log(supabase, task, "failed", {
+      message: reason,
+      httpStatus: err instanceof ErpError ? err.httpStatus : undefined,
+      summary,
+    });
+    return { status: "failed", reason };
+  }
+}

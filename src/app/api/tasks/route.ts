@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getAuthorizedManager } from "@/lib/auth/require-manager";
 import { TASK_SELECT } from "@/lib/tasks/select";
 import { isDateString, loadTasks } from "@/lib/tasks/load";
+import { syncTaskToErp } from "@/lib/integrations/vandmark/sync";
 import {
   MAX_BULK_TASKS,
   MAX_ITEM_COUNT,
@@ -13,6 +14,9 @@ import {
   type TaskPriority,
   type WorkSource,
 } from "@/lib/types";
+
+// Creating tasks may also send them to the ERP, one request per task.
+export const maxDuration = 60;
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -68,6 +72,7 @@ interface ValidTaskInput {
   workSource: WorkSource;
   dueDate: string | null;
   dueTime: string | null;
+  syncToErp: boolean;
   isCompleted: boolean;
   idempotencyKey: string | null;
 }
@@ -137,6 +142,7 @@ function parseTaskInput(
       workSource,
       dueDate: dueDate || null,
       dueTime,
+      syncToErp: body.syncToErp === true,
       isCompleted,
       idempotencyKey,
     },
@@ -237,6 +243,7 @@ export async function POST(request: NextRequest) {
       ...(t.workSource !== "inhouse" ? { work_source: t.workSource } : {}),
       ...(t.dueDate ? { due_date: t.dueDate } : {}),
       ...(t.dueTime ? { due_time: t.dueTime } : {}),
+      ...(t.syncToErp ? { sync_to_erp: true } : {}),
       is_completed: t.isCompleted,
       completed_at: t.isCompleted ? now : null,
       created_by: auth.userId,
@@ -255,6 +262,26 @@ export async function POST(request: NextRequest) {
       );
     }
     insertedTasks.push(...(inserted as TaskItem[]));
+  }
+
+  // Send newly created tasks to the ERP, one at a time. Unassigned ones wait
+  // until a designer is assigned (see PATCH).
+  const toSync = insertedTasks.filter((t) => t.sync_to_erp && t.designer_id);
+  if (toSync.length > 0) {
+    for (const task of toSync) {
+      await syncTaskToErp(auth.supabase, task.id);
+    }
+    const { data: refreshed } = await auth.supabase
+      .from("tasks")
+      .select(TASK_SELECT)
+      .in(
+        "id",
+        toSync.map((t) => t.id)
+      );
+    const byId = new Map(((refreshed ?? []) as TaskItem[]).map((t) => [t.id, t]));
+    for (let i = 0; i < insertedTasks.length; i += 1) {
+      insertedTasks[i] = byId.get(insertedTasks[i].id) ?? insertedTasks[i];
+    }
   }
 
   // Return tasks in the order they were sent: matched by submission key, and

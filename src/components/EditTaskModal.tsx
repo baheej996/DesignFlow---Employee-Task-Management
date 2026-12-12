@@ -45,6 +45,8 @@ export function EditTaskModal({
   // "HH:MM"; "" means end of the due day.
   const [dueTime, setDueTime] = useState(getDueTime(task));
   const [isCompleted, setIsCompleted] = useState(task.is_completed);
+  const [syncToErp, setSyncToErp] = useState(Boolean(task.sync_to_erp));
+  const onErp = task.external_sync_status === "synced" && Boolean(task.sync_to_erp);
   const [saving, setSaving] = useState(false);
 
   // Include inactive designer if the task is currently assigned to them
@@ -94,6 +96,8 @@ export function EditTaskModal({
           ...(dueDate && dueTime !== getDueTime(task)
             ? { dueTime: dueTime || null }
             : {}),
+          // Only sent when changed, so editing keeps working before migration 0010.
+          ...(syncToErp !== Boolean(task.sync_to_erp) ? { syncToErp } : {}),
           isCompleted,
         }),
       });
@@ -122,7 +126,7 @@ export function EditTaskModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="edit-task-title"
-        className="w-full max-w-xl bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden"
+        className="w-full max-w-xl max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white border border-slate-200 rounded-2xl shadow-xl"
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
           <h3
@@ -320,6 +324,32 @@ export function EditTaskModal({
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
           </div>
+
+          <label
+            className={`flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sm select-none ${
+              onErp
+                ? "border-emerald-200 bg-emerald-50/60 text-emerald-900"
+                : "border-slate-200 bg-slate-50 text-slate-700 cursor-pointer hover:bg-slate-100"
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={onErp || syncToErp}
+              disabled={onErp}
+              onChange={(e) => setSyncToErp(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            <span className="text-xs sm:text-sm">
+              <span className="font-medium">Also add to company ERP</span>
+              <span className="block text-[11px] text-slate-500">
+                {onErp
+                  ? "Already added to the ERP. Changes saved here stay in DesignFlow and don't update the ERP."
+                  : designerId
+                    ? "The task is created on erp.vandmark.com when you save."
+                    : "It will be created on erp.vandmark.com once a designer is assigned."}
+              </span>
+            </span>
+          </label>
 
           <div className="flex items-center justify-end gap-2.5 pt-2">
             <button

@@ -58,6 +58,18 @@ export async function PATCH(
     updates.is_active = Boolean(body.isActive);
   }
 
+  // Link to the ERP employee this designer is assigned as; null unlinks.
+  if ("erpEmployeeId" in body) {
+    const erpEmployeeId = String(body.erpEmployeeId ?? "").trim();
+    if (erpEmployeeId && !/^[\w-]{1,64}$/.test(erpEmployeeId)) {
+      return NextResponse.json({ error: "Invalid ERP employee." }, { status: 400 });
+    }
+    updates.erp_employee_id = erpEmployeeId || null;
+    updates.erp_employee_name = erpEmployeeId
+      ? String(body.erpEmployeeName ?? "").trim().slice(0, 200) || null
+      : null;
+  }
+
   if (Object.keys(updates).length === 0) {
     return NextResponse.json(
       { error: "No valid fields provided." },

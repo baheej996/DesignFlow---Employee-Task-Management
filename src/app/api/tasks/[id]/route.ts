@@ -1,14 +1,19 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getAuthorizedManager } from "@/lib/auth/require-manager";
 import { TASK_SELECT } from "@/lib/tasks/select";
+import { syncTaskToErp } from "@/lib/integrations/vandmark/sync";
 import {
   MAX_ITEM_COUNT,
   TASK_PRIORITIES,
   isWorkSource,
   parseItemCount,
   parseTimeString,
+  type TaskItem,
   type TaskPriority,
 } from "@/lib/types";
+
+// Assigning a designer may also send the task to the ERP.
+export const maxDuration = 30;
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -142,6 +147,10 @@ export async function PATCH(
     updates.due_time = dueTime;
   }
 
+  if ("syncToErp" in body) {
+    updates.sync_to_erp = body.syncToErp === true;
+  }
+
   if ("isCompleted" in body) {
     const isCompleted = Boolean(body.isCompleted);
     updates.is_completed = isCompleted;
@@ -155,14 +164,51 @@ export async function PATCH(
     );
   }
 
+  // A task already created on the ERP stays marked as such.
+  if (updates.sync_to_erp === false) {
+    const { data: current } = await auth.supabase
+      .from("tasks")
+      .select("external_sync_status")
+      .eq("id", id)
+      .maybeSingle();
+    if (current?.external_sync_status === "synced") {
+      delete updates.sync_to_erp;
+      if (Object.keys(updates).length === 0) {
+        return NextResponse.json(
+          { error: "This task is already on the ERP; it can't be made DesignFlow-only." },
+          { status: 400 }
+        );
+      }
+    }
+  }
+
   // IMPORTANT: Edits and completion updates are strictly local to this system.
   // We never modify, update, or delete tasks on the existing company website.
-  const { data, error } = await auth.supabase
+  const { data: updated, error } = await auth.supabase
     .from("tasks")
     .update(updates)
     .eq("id", id)
     .select(TASK_SELECT)
     .single();
+  let data = updated as TaskItem | null;
+
+  // Send to the ERP when a designer is assigned or the ERP option is switched
+  // on (create only; a task already on the ERP is never sent again).
+  if (
+    !error &&
+    data?.sync_to_erp &&
+    data.designer_id &&
+    data.external_sync_status !== "synced" &&
+    ("designerId" in body || updates.sync_to_erp === true)
+  ) {
+    await syncTaskToErp(auth.supabase, id);
+    const { data: refreshed } = await auth.supabase
+      .from("tasks")
+      .select(TASK_SELECT)
+      .eq("id", id)
+      .single();
+    if (refreshed) data = refreshed as TaskItem;
+  }
 
   if (error) {
     // tasks_due_date_check: the new assignment date is after the saved due date.
