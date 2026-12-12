@@ -6,6 +6,7 @@ import {
   TASK_PRIORITIES,
   isWorkSource,
   parseItemCount,
+  parseTimeString,
   type TaskPriority,
 } from "@/lib/types";
 
@@ -121,6 +122,24 @@ export async function PATCH(
       );
     }
     updates.due_date = dueDate || null;
+    // Clearing the due date also clears its time.
+    if (!dueDate) updates.due_time = null;
+  }
+
+  if ("dueTime" in body) {
+    // null or "" clears the due time (the task is then due at end of day).
+    const rawDueTime = String(body.dueTime ?? "").trim();
+    const dueTime = rawDueTime ? parseTimeString(rawDueTime) : null;
+    if (rawDueTime && !dueTime) {
+      return NextResponse.json({ error: "Invalid due time." }, { status: 400 });
+    }
+    if (dueTime && updates.due_date === null) {
+      return NextResponse.json(
+        { error: "Set a due date before adding a due time." },
+        { status: 400 }
+      );
+    }
+    updates.due_time = dueTime;
   }
 
   if ("isCompleted" in body) {
@@ -150,6 +169,13 @@ export async function PATCH(
     if (error.code === "23514" && error.message.includes("due_date")) {
       return NextResponse.json(
         { error: "Due date cannot be before the assignment date." },
+        { status: 400 }
+      );
+    }
+    // tasks_due_time_check: a due time without a due date.
+    if (error.code === "23514" && error.message.includes("due_time")) {
+      return NextResponse.json(
+        { error: "Set a due date before adding a due time." },
         { status: 400 }
       );
     }

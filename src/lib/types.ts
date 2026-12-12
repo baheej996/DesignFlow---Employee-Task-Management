@@ -46,30 +46,33 @@ export function getLocalDateString(date: Date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
-/** Whole days from `from` to `to` (both YYYY-MM-DD); negative when `to` is earlier. */
-export function daysBetween(from: string, to: string): number {
-  const [fy, fm, fd] = from.split("-").map(Number);
-  const [ty, tm, td] = to.split("-").map(Number);
-  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86400000);
+const TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+
+/** Normalizes a user-supplied or database time ("HH:MM" or "HH:MM:SS") to "HH:MM". Null when invalid. */
+export function parseTimeString(value: unknown): string | null {
+  const s = String(value ?? "").trim();
+  return TIME_REGEX.test(s) ? s.slice(0, 5) : null;
 }
 
-export type DueState = "overdue" | "due_today" | "due_soon" | "upcoming" | "done";
+/** A task's due time as "HH:MM", or "" when it has none. */
+export function getDueTime(task: { due_time?: string | null }): string {
+  return parseTimeString(task.due_time) ?? "";
+}
 
 /**
- * Where a task stands against its due date, or null when it has none.
- * "due_soon" covers tomorrow and the day after.
+ * The moment a task is due, in the viewer's local time zone: its due date at
+ * its due time, or the end of that day when no time is set. Null without a due date.
  */
-export function getDueState(
-  task: { due_date?: string | null; is_completed: boolean },
-  today: string = getLocalDateString()
-): DueState | null {
+export function getDueDeadline(task: {
+  due_date?: string | null;
+  due_time?: string | null;
+}): Date | null {
   if (!task.due_date) return null;
-  if (task.is_completed) return "done";
-  const days = daysBetween(today, task.due_date);
-  if (days < 0) return "overdue";
-  if (days === 0) return "due_today";
-  if (days <= 2) return "due_soon";
-  return "upcoming";
+  const [y, m, d] = task.due_date.split("-").map(Number);
+  const time = getDueTime(task);
+  if (!time) return new Date(y, m - 1, d, 23, 59, 59, 999);
+  const [hh, mm] = time.split(":").map(Number);
+  return new Date(y, m - 1, d, hh, mm);
 }
 
 /** Maximum number of tasks that can be added in a single bulk request. */
@@ -148,6 +151,8 @@ export interface TaskItem extends TaskReviewFields {
   work_source?: WorkSource;
   /** Optional deadline, YYYY-MM-DD (migration 0008). Optional until applied. */
   due_date?: string | null;
+  /** Optional time of day for the due date, "HH:MM:SS" (migration 0009). */
+  due_time?: string | null;
   is_completed: boolean;
   completed_at: string | null;
   created_by: string | null;

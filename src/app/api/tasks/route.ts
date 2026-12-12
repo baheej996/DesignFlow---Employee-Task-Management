@@ -8,6 +8,7 @@ import {
   TASK_PRIORITIES,
   isWorkSource,
   parseItemCount,
+  parseTimeString,
   type TaskItem,
   type TaskPriority,
   type WorkSource,
@@ -66,6 +67,7 @@ interface ValidTaskInput {
   itemCount: number;
   workSource: WorkSource;
   dueDate: string | null;
+  dueTime: string | null;
   isCompleted: boolean;
   idempotencyKey: string | null;
 }
@@ -82,6 +84,8 @@ function parseTaskInput(
   const itemCount = "itemCount" in body ? parseItemCount(body.itemCount) : 1;
   const workSource = "workSource" in body ? body.workSource : "inhouse";
   const dueDate = String(body.dueDate ?? "").trim();
+  const rawDueTime = String(body.dueTime ?? "").trim();
+  const dueTime = rawDueTime ? parseTimeString(rawDueTime) : null;
   const idempotencyKey =
     typeof body.idempotencyKey === "string" &&
     UUID_REGEX.test(body.idempotencyKey.trim())
@@ -116,6 +120,12 @@ function parseTaskInput(
   if (dueDate && dueDate < assignedDate) {
     return { error: "Due date cannot be before the assignment date." };
   }
+  if (rawDueTime && !dueTime) {
+    return { error: "Please select a valid due time (HH:MM)." };
+  }
+  if (dueTime && !dueDate) {
+    return { error: "Set a due date before adding a due time." };
+  }
 
   return {
     task: {
@@ -126,6 +136,7 @@ function parseTaskInput(
       itemCount,
       workSource,
       dueDate: dueDate || null,
+      dueTime,
       isCompleted,
       idempotencyKey,
     },
@@ -221,10 +232,11 @@ export async function POST(request: NextRequest) {
       description: t.description,
       priority: t.priority,
       // Only sent when not the default, so task creation keeps working before
-      // migrations 0004 / 0006 / 0008 are applied.
+      // migrations 0004 / 0006 / 0008 / 0009 are applied.
       ...(t.itemCount !== 1 ? { item_count: t.itemCount } : {}),
       ...(t.workSource !== "inhouse" ? { work_source: t.workSource } : {}),
       ...(t.dueDate ? { due_date: t.dueDate } : {}),
+      ...(t.dueTime ? { due_time: t.dueTime } : {}),
       is_completed: t.isCompleted,
       completed_at: t.isCompleted ? now : null,
       created_by: auth.userId,

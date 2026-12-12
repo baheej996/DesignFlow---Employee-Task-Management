@@ -48,6 +48,8 @@ interface TaskRow {
   workSource: WorkSource;
   /** "" means no due date. */
   dueDate: string;
+  /** "HH:MM"; "" means end of the due day. */
+  dueTime: string;
 }
 
 function newRow(base?: Partial<TaskRow>): TaskRow {
@@ -56,6 +58,7 @@ function newRow(base?: Partial<TaskRow>): TaskRow {
     priority: "Standard",
     workSource: "inhouse",
     dueDate: "",
+    dueTime: "",
     ...base,
     description: base?.description ?? "",
     itemCount: base?.itemCount ?? "1",
@@ -139,6 +142,7 @@ export function AddTaskForm({
       priority: last?.priority,
       workSource: last?.workSource,
       dueDate: last?.dueDate,
+      dueTime: last?.dueTime,
       ...(copyFrom
         ? { description: copyFrom.description, itemCount: copyFrom.itemCount }
         : {}),
@@ -190,6 +194,7 @@ export function AddTaskForm({
         itemCount: parsedItemCount,
         workSource: row.workSource,
         dueDate: row.dueDate || null,
+        dueTime: (row.dueDate && row.dueTime) || null,
         isCompleted,
         idempotencyKey: row.idempotencyKey,
       });
@@ -237,7 +242,7 @@ export function AddTaskForm({
         aria-modal="true"
         aria-labelledby="add-task-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl max-h-[calc(100dvh-2rem)] flex flex-col bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden"
+        className="w-full max-w-3xl max-h-[calc(100dvh-2rem)] flex flex-col bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden"
       >
         <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-slate-200">
           <div>
@@ -379,7 +384,7 @@ export function AddTaskForm({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_4.75rem_auto_9.5rem] gap-3 items-end">
+                    <div className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_4.75rem_auto] gap-3 items-end">
                       <div className="col-span-2 sm:col-span-1 min-w-0">
                         <label
                           htmlFor={`task-designer-${id}`}
@@ -470,7 +475,10 @@ export function AddTaskForm({
                         />
                       </div>
 
-                      <div className="col-span-2 sm:col-span-1 min-w-0">
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-[10rem_8.5rem_minmax(0,1fr)] gap-3 items-end">
+                      <div className="min-w-0">
                         <label
                           htmlFor={`task-due-date-${id}`}
                           className="block text-xs font-medium text-slate-700 mb-1.5"
@@ -486,13 +494,48 @@ export function AddTaskForm({
                           min={assignedDate}
                           value={row.dueDate}
                           onChange={(e) =>
-                            updateRow(id, { dueDate: e.target.value })
+                            updateRow(id, {
+                              dueDate: e.target.value,
+                              ...(e.target.value ? {} : { dueTime: "" }),
+                            })
                           }
                           className={`${inputClass} ${
                             row.dueDate ? "" : "text-slate-400"
                           }`}
                         />
                       </div>
+
+                      <div className="min-w-0">
+                        <label
+                          htmlFor={`task-due-time-${id}`}
+                          className="block text-xs font-medium text-slate-700 mb-1.5"
+                        >
+                          Due Time
+                        </label>
+                        <input
+                          id={`task-due-time-${id}`}
+                          type="time"
+                          disabled={!row.dueDate}
+                          value={row.dueTime}
+                          onChange={(e) =>
+                            updateRow(id, { dueTime: e.target.value })
+                          }
+                          title={
+                            row.dueDate
+                              ? "Leave empty for end of day"
+                              : "Pick a due date first"
+                          }
+                          className={`${inputClass} ${
+                            row.dueTime ? "" : "text-slate-400"
+                          }`}
+                        />
+                      </div>
+
+                      <p className="col-span-2 sm:col-span-1 pb-2 text-[11px] text-slate-400">
+                        {row.dueDate && !row.dueTime
+                          ? "No time set: due at the end of the day."
+                          : null}
+                      </p>
                     </div>
 
                     <div>
