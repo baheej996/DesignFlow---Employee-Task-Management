@@ -478,7 +478,7 @@ export function AddTaskForm({
 
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-[10rem_8.5rem] gap-3 items-end">
+                    <div className="grid grid-cols-1 sm:grid-cols-[10rem_auto] sm:justify-start gap-3 items-end">
                       <div className="min-w-0">
                         <label
                           htmlFor={`task-due-date-${id}`}
@@ -518,9 +518,6 @@ export function AddTaskForm({
                           disabled={!row.dueDate}
                           value={row.dueTime}
                           onChange={(dueTime) => updateRow(id, { dueTime })}
-                          className={`${inputClass} ${
-                            row.dueTime ? "" : "text-slate-500"
-                          }`}
                         />
                       </div>
                     </div>
