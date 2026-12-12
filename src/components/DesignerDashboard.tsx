@@ -10,7 +10,7 @@ import {
   ClipboardList,
   Search,
 } from "lucide-react";
-import { DesignerAvatar, ItemCountBadge } from "./ui/Badges";
+import { DesignerAvatar, DueDateBadge, ItemCountBadge } from "./ui/Badges";
 import {
   getItemCount,
   type Designer,
@@ -390,6 +390,7 @@ export function DesignerDashboard({
                                 {task.description}
                               </span>
                               <ItemCountBadge count={getItemCount(task)} />
+                              <DueDateBadge task={task} />
                             </div>
                             {feedback?.feedback ? (
                               <p className="mt-1.5 text-xs text-slate-600 whitespace-pre-line">

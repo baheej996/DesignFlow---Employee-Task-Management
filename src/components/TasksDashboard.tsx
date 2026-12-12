@@ -24,6 +24,7 @@ import { TaskReviewModal } from "./TaskReviewModal";
 import { UnassignedTasksPanel } from "./UnassignedTasksPanel";
 import {
   DesignerAvatar,
+  DueDateBadge,
   ItemCountBadge,
   PriorityBadge,
   ReviewStatusBadge,
@@ -875,6 +876,7 @@ export function TasksDashboard({
                             >
                               {task.is_completed ? "Completed" : "Pending"}
                             </span>
+                            <DueDateBadge task={task} />
                             <WorkSourceBadge source={getWorkSource(task)} />
                             <ItemCountBadge count={getItemCount(task)} />
                             {task.review_status ? (
@@ -1038,6 +1040,7 @@ export function TasksDashboard({
                         >
                           {task.is_completed ? "Completed" : "Pending"}
                         </span>
+                        <DueDateBadge task={task} />
                         <WorkSourceBadge source={getWorkSource(task)} />
                         {task.review_status ? (
                           <ReviewStatusBadge status={task.review_status} />

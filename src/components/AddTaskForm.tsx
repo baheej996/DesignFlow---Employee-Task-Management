@@ -18,6 +18,7 @@ import {
   TASK_PRIORITIES,
   WORK_SOURCES,
   WORK_SOURCE_LABELS,
+  getLocalDateString,
   parseItemCount,
   type Designer,
   type TaskItem,
@@ -45,14 +46,8 @@ interface TaskRow {
   priority: TaskPriority;
   itemCount: string;
   workSource: WorkSource;
-}
-
-function getTodayDateString() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  /** "" means no due date. */
+  dueDate: string;
 }
 
 function newRow(base?: Partial<TaskRow>): TaskRow {
@@ -60,6 +55,7 @@ function newRow(base?: Partial<TaskRow>): TaskRow {
     designerId: "",
     priority: "Standard",
     workSource: "inhouse",
+    dueDate: "",
     ...base,
     description: base?.description ?? "",
     itemCount: base?.itemCount ?? "1",
@@ -80,7 +76,7 @@ export function AddTaskForm({
   // New tasks start as Unassigned ("").
   const defaultDesignerId = "";
 
-  const [assignedDate, setAssignedDate] = useState<string>(getTodayDateString);
+  const [assignedDate, setAssignedDate] = useState<string>(() => getLocalDateString());
   const [isCompleted, setIsCompleted] = useState<boolean>(false);
   const [rows, setRows] = useState<TaskRow[]>(() => [
     newRow({ designerId: defaultDesignerId }),
@@ -136,12 +132,13 @@ export function AddTaskForm({
   function addRow(copyFrom?: TaskRow) {
     if (rows.length >= MAX_BULK_TASKS) return;
     const last = copyFrom ?? rows[rows.length - 1];
-    // A new row reuses the previous row's designer, category and work type;
-    // a duplicated row also copies its description and count.
+    // A new row reuses the previous row's designer, category, work type and
+    // due date; a duplicated row also copies its description and count.
     const row = newRow({
       designerId: last ? resolveDesignerId(last.designerId) : defaultDesignerId,
       priority: last?.priority,
       workSource: last?.workSource,
+      dueDate: last?.dueDate,
       ...(copyFrom
         ? { description: copyFrom.description, itemCount: copyFrom.itemCount }
         : {}),
@@ -181,6 +178,10 @@ export function AddTaskForm({
         );
         return;
       }
+      if (row.dueDate && row.dueDate < assignedDate) {
+        setFormError(`${label}Due date cannot be before the assignment date.`);
+        return;
+      }
       payload.push({
         assignedDate,
         designerId: resolveDesignerId(row.designerId) || null,
@@ -188,6 +189,7 @@ export function AddTaskForm({
         priority: row.priority,
         itemCount: parsedItemCount,
         workSource: row.workSource,
+        dueDate: row.dueDate || null,
         isCompleted,
         idempotencyKey: row.idempotencyKey,
       });
@@ -235,7 +237,7 @@ export function AddTaskForm({
         aria-modal="true"
         aria-labelledby="add-task-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl max-h-[calc(100dvh-2rem)] flex flex-col bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden"
+        className="w-full max-w-4xl max-h-[calc(100dvh-2rem)] flex flex-col bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden"
       >
         <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-slate-200">
           <div>
@@ -377,7 +379,7 @@ export function AddTaskForm({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_4.75rem_auto] gap-3 items-end">
+                    <div className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_4.75rem_auto_9.5rem] gap-3 items-end">
                       <div className="col-span-2 sm:col-span-1 min-w-0">
                         <label
                           htmlFor={`task-designer-${id}`}
@@ -465,6 +467,30 @@ export function AddTaskForm({
                           labelledBy={`task-source-label-${id}`}
                           value={row.workSource}
                           onChange={(workSource) => updateRow(id, { workSource })}
+                        />
+                      </div>
+
+                      <div className="col-span-2 sm:col-span-1 min-w-0">
+                        <label
+                          htmlFor={`task-due-date-${id}`}
+                          className="block text-xs font-medium text-slate-700 mb-1.5"
+                        >
+                          Due Date{" "}
+                          <span className="font-normal text-slate-400">
+                            (optional)
+                          </span>
+                        </label>
+                        <input
+                          id={`task-due-date-${id}`}
+                          type="date"
+                          min={assignedDate}
+                          value={row.dueDate}
+                          onChange={(e) =>
+                            updateRow(id, { dueDate: e.target.value })
+                          }
+                          className={`${inputClass} ${
+                            row.dueDate ? "" : "text-slate-400"
+                          }`}
                         />
                       </div>
                     </div>

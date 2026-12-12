@@ -104,6 +104,25 @@ export async function PATCH(
     updates.work_source = body.workSource;
   }
 
+  if ("dueDate" in body) {
+    // null or "" clears the due date.
+    const dueDate = String(body.dueDate ?? "").trim();
+    if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+      return NextResponse.json({ error: "Invalid due date." }, { status: 400 });
+    }
+    if (
+      dueDate &&
+      typeof updates.assigned_date === "string" &&
+      dueDate < updates.assigned_date
+    ) {
+      return NextResponse.json(
+        { error: "Due date cannot be before the assignment date." },
+        { status: 400 }
+      );
+    }
+    updates.due_date = dueDate || null;
+  }
+
   if ("isCompleted" in body) {
     const isCompleted = Boolean(body.isCompleted);
     updates.is_completed = isCompleted;
@@ -127,6 +146,13 @@ export async function PATCH(
     .single();
 
   if (error) {
+    // tasks_due_date_check: the new assignment date is after the saved due date.
+    if (error.code === "23514" && error.message.includes("due_date")) {
+      return NextResponse.json(
+        { error: "Due date cannot be before the assignment date." },
+        { status: 400 }
+      );
+    }
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 

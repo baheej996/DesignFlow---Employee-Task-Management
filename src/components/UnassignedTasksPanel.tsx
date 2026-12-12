@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Inbox, Pencil, Plus, Trash2, UserCheck } from "lucide-react";
 import {
+  DueDateBadge,
   ItemCountBadge,
   PriorityBadge,
   WorkSourceBadge,
@@ -155,6 +156,7 @@ export function UnassignedTasksPanel({
                     {formatDate(task.assigned_date)}
                   </span>
                   <PriorityBadge priority={task.priority} />
+                  <DueDateBadge task={task} />
                   <WorkSourceBadge source={getWorkSource(task)} />
                   <ItemCountBadge count={getItemCount(task)} />
                   {task.is_completed ? (

@@ -65,6 +65,7 @@ interface ValidTaskInput {
   priority: TaskPriority;
   itemCount: number;
   workSource: WorkSource;
+  dueDate: string | null;
   isCompleted: boolean;
   idempotencyKey: string | null;
 }
@@ -80,6 +81,7 @@ function parseTaskInput(
   const isCompleted = Boolean(body.isCompleted);
   const itemCount = "itemCount" in body ? parseItemCount(body.itemCount) : 1;
   const workSource = "workSource" in body ? body.workSource : "inhouse";
+  const dueDate = String(body.dueDate ?? "").trim();
   const idempotencyKey =
     typeof body.idempotencyKey === "string" &&
     UUID_REGEX.test(body.idempotencyKey.trim())
@@ -107,6 +109,13 @@ function parseTaskInput(
   if (!isWorkSource(workSource)) {
     return { error: "Work type must be In-house or Outsource." };
   }
+  // An empty or missing due date means the task has no deadline.
+  if (dueDate && !isDateString(dueDate)) {
+    return { error: "Please select a valid due date (YYYY-MM-DD)." };
+  }
+  if (dueDate && dueDate < assignedDate) {
+    return { error: "Due date cannot be before the assignment date." };
+  }
 
   return {
     task: {
@@ -116,6 +125,7 @@ function parseTaskInput(
       priority,
       itemCount,
       workSource,
+      dueDate: dueDate || null,
       isCompleted,
       idempotencyKey,
     },
@@ -211,9 +221,10 @@ export async function POST(request: NextRequest) {
       description: t.description,
       priority: t.priority,
       // Only sent when not the default, so task creation keeps working before
-      // migrations 0004 / 0006 are applied.
+      // migrations 0004 / 0006 / 0008 are applied.
       ...(t.itemCount !== 1 ? { item_count: t.itemCount } : {}),
       ...(t.workSource !== "inhouse" ? { work_source: t.workSource } : {}),
+      ...(t.dueDate ? { due_date: t.dueDate } : {}),
       is_completed: t.isCompleted,
       completed_at: t.isCompleted ? now : null,
       created_by: auth.userId,

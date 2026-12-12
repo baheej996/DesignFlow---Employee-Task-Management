@@ -38,6 +38,8 @@ export function EditTaskModal({
   const [priority, setPriority] = useState<TaskPriority>(task.priority);
   const [itemCount, setItemCount] = useState(String(getItemCount(task)));
   const [workSource, setWorkSource] = useState<WorkSource>(getWorkSource(task));
+  // "" means no due date.
+  const [dueDate, setDueDate] = useState(task.due_date ?? "");
   const [isCompleted, setIsCompleted] = useState(task.is_completed);
   const [saving, setSaving] = useState(false);
 
@@ -59,6 +61,11 @@ export function EditTaskModal({
       return;
     }
 
+    if (dueDate && dueDate < assignedDate) {
+      onError("Due date cannot be before the assignment date.");
+      return;
+    }
+
     setSaving(true);
     try {
       const response = await fetch(`/api/tasks/${task.id}`, {
@@ -75,6 +82,10 @@ export function EditTaskModal({
             : {}),
           // Only sent when changed, so editing keeps working before migration 0006.
           ...(workSource !== getWorkSource(task) ? { workSource } : {}),
+          // Only sent when changed, so editing keeps working before migration 0008.
+          ...(dueDate !== (task.due_date ?? "")
+            ? { dueDate: dueDate || null }
+            : {}),
           isCompleted,
         }),
       });
@@ -141,6 +152,26 @@ export function EditTaskModal({
             </div>
 
             <div>
+              <label
+                htmlFor="edit-due-date"
+                className="block text-xs font-medium text-slate-700 mb-1.5"
+              >
+                Due Date{" "}
+                <span className="font-normal text-slate-400">(optional)</span>
+              </label>
+              <input
+                id="edit-due-date"
+                type="date"
+                min={assignedDate}
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                className={`w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 ${
+                  dueDate ? "text-slate-900" : "text-slate-400"
+                }`}
+              />
+            </div>
+
+            <div className="sm:col-span-2">
               <label
                 htmlFor="edit-designer"
                 className="block text-xs font-medium text-slate-700 mb-1.5"

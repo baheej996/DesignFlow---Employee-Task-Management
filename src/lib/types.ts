@@ -38,6 +38,40 @@ export function isWorkSource(value: unknown): value is WorkSource {
   return typeof value === "string" && (WORK_SOURCES as readonly string[]).includes(value);
 }
 
+/** Today's date in the browser's local time zone, as YYYY-MM-DD. */
+export function getLocalDateString(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+/** Whole days from `from` to `to` (both YYYY-MM-DD); negative when `to` is earlier. */
+export function daysBetween(from: string, to: string): number {
+  const [fy, fm, fd] = from.split("-").map(Number);
+  const [ty, tm, td] = to.split("-").map(Number);
+  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86400000);
+}
+
+export type DueState = "overdue" | "due_today" | "due_soon" | "upcoming" | "done";
+
+/**
+ * Where a task stands against its due date, or null when it has none.
+ * "due_soon" covers tomorrow and the day after.
+ */
+export function getDueState(
+  task: { due_date?: string | null; is_completed: boolean },
+  today: string = getLocalDateString()
+): DueState | null {
+  if (!task.due_date) return null;
+  if (task.is_completed) return "done";
+  const days = daysBetween(today, task.due_date);
+  if (days < 0) return "overdue";
+  if (days === 0) return "due_today";
+  if (days <= 2) return "due_soon";
+  return "upcoming";
+}
+
 /** Maximum number of tasks that can be added in a single bulk request. */
 export const MAX_BULK_TASKS = 50;
 
@@ -112,6 +146,8 @@ export interface TaskItem extends TaskReviewFields {
   item_count?: number;
   /** In-house or outsourced work (migration 0006). Optional until applied. */
   work_source?: WorkSource;
+  /** Optional deadline, YYYY-MM-DD (migration 0008). Optional until applied. */
+  due_date?: string | null;
   is_completed: boolean;
   completed_at: string | null;
   created_by: string | null;

@@ -1,6 +1,10 @@
 import {
   WORK_SOURCE_LABELS,
+  daysBetween,
+  getDueState,
+  getLocalDateString,
   type ColorToken,
+  type DueState,
   type ExternalSyncStatus,
   type ReviewStatus,
   type TaskPriority,
@@ -114,6 +118,68 @@ export function WorkSourceBadge({ source }: { source: WorkSource }) {
       }`}
     >
       {WORK_SOURCE_LABELS[source]}
+    </span>
+  );
+}
+
+const DUE_STATE_STYLES: Record<DueState, string> = {
+  overdue: "border-rose-300 bg-rose-50 text-rose-700",
+  due_today: "border-amber-300 bg-amber-50 text-amber-800",
+  due_soon: "border-amber-200 bg-amber-50/60 text-amber-700",
+  upcoming: "border-slate-200 bg-white text-slate-600",
+  done: "border-slate-200 bg-slate-50 text-slate-400",
+};
+
+function formatShortDate(dateStr: string) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    ...(y !== new Date().getFullYear() ? { year: "numeric" } : {}),
+  });
+}
+
+/** Shows a task's due date, colored by urgency; hidden when the task has none. */
+export function DueDateBadge({
+  task,
+}: {
+  task: { due_date?: string | null; is_completed: boolean };
+}) {
+  const today = getLocalDateString();
+  const state = getDueState(task, today);
+  if (!state || !task.due_date) return null;
+
+  const days = daysBetween(today, task.due_date);
+  const date = formatShortDate(task.due_date);
+  let label = `Due ${date}`;
+  let title = `Due ${date}`;
+  if (state === "overdue") {
+    label = `Overdue · ${date}`;
+    title = `${-days} day${days === -1 ? "" : "s"} overdue (due ${date})`;
+  } else if (state === "due_today") {
+    label = "Due today";
+  } else if (state === "due_soon" && days === 1) {
+    label = "Due tomorrow";
+  }
+
+  return (
+    <span
+      title={title}
+      suppressHydrationWarning
+      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${DUE_STATE_STYLES[state]}`}
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 16 16"
+        className="h-2.5 w-2.5 shrink-0"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+      >
+        <circle cx="8" cy="8" r="6.25" />
+        <path d="M8 4.75V8l2.25 1.5" strokeLinecap="round" />
+      </svg>
+      {label}
     </span>
   );
 }
