@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { AlarmClock } from "lucide-react";
 import { DesignerAvatar, PriorityBadge } from "./ui/Badges";
 import { DueDateBadge, useNow } from "./ui/DueDateBadge";
-import { getDueDeadline, type TaskItem } from "@/lib/types";
+import { getDueDeadline, getTaskText, type TaskItem } from "@/lib/types";
 
 /** Tasks due within this window (or already overdue) are listed. */
 const WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -98,7 +98,7 @@ export function DueSoonPanel({
                     disabled={isBusy}
                     onChange={() => onToggleComplete(task)}
                     title="Mark as completed"
-                    aria-label={`Mark "${task.description}" as completed`}
+                    aria-label={`Mark "${getTaskText(task)}" as completed`}
                     className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
                   />
                   <button
@@ -107,7 +107,7 @@ export function DueSoonPanel({
                     title="Open task details"
                     className="min-w-0 flex-1 text-left text-sm leading-snug text-slate-800 break-words hover:text-indigo-700 hover:underline underline-offset-2 cursor-pointer"
                   >
-                    {task.description}
+                    {getTaskText(task)}
                   </button>
                 </div>
 

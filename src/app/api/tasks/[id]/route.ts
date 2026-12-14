@@ -81,14 +81,39 @@ export async function PATCH(
   }
 
   if ("description" in body) {
+    // An empty description is allowed as long as the task keeps a title.
     const description = String(body.description ?? "").trim();
     if (!description) {
+      let title = "title" in body ? String(updates.title ?? "") : "";
+      if (!("title" in body)) {
+        const { data: current } = await auth.supabase
+          .from("tasks")
+          .select("*")
+          .eq("id", id)
+          .maybeSingle();
+        title = String((current as { title?: string | null } | null)?.title ?? "").trim();
+      }
+      if (!title) {
+        return NextResponse.json(
+          { error: "Enter a work title or a work description." },
+          { status: 400 }
+        );
+      }
+    }
+    updates.description = description;
+  } else if ("title" in body && !updates.title) {
+    // Clearing the title is only allowed while the task has a description.
+    const { data: current } = await auth.supabase
+      .from("tasks")
+      .select("description")
+      .eq("id", id)
+      .maybeSingle();
+    if (!String(current?.description ?? "").trim()) {
       return NextResponse.json(
-        { error: "Work description cannot be empty." },
+        { error: "Enter a work title or a work description." },
         { status: 400 }
       );
     }
-    updates.description = description;
   }
 
   if ("priority" in body) {

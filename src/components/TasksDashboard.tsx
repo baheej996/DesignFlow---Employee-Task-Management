@@ -37,6 +37,7 @@ import {
   WORK_SOURCES,
   WORK_SOURCE_LABELS,
   getItemCount,
+  getTaskText,
   getWorkSource,
   type Designer,
   type TaskItem,
@@ -869,7 +870,7 @@ export function TasksDashboard({
                         <td className="py-3.5 pl-5 pr-3 align-top">
                           <input
                             type="checkbox"
-                            aria-label={`Mark "${task.description}" as ${
+                            aria-label={`Mark "${getTaskText(task)}" as ${
                               task.is_completed ? "pending" : "completed"
                             }`}
                             checked={task.is_completed}

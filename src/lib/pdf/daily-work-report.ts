@@ -2,6 +2,7 @@ import type { RowInput, Styles } from "jspdf-autotable";
 import {
   TASK_PRIORITIES,
   getItemCount,
+  getTaskText,
   type TaskItem,
   type TaskPriority,
 } from "@/lib/types";
@@ -100,7 +101,8 @@ export interface DailyReportData {
 /** Task description with its item count appended when more than one, e.g. "Poster design (x5)". */
 export function formatTaskDescriptionWithCount(task: TaskItem): string {
   const count = getItemCount(task);
-  return count > 1 ? `${task.description} (x${count})` : task.description;
+  const text = getTaskText(task);
+  return count > 1 ? `${text} (x${count})` : text;
 }
 
 export function formatTaskRowDate(task: TaskItem, data: DailyReportData): string {

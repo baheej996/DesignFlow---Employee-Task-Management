@@ -13,6 +13,7 @@ import {
 import { DesignerAvatar, DueDateBadge, ItemCountBadge } from "./ui/Badges";
 import {
   getItemCount,
+  getTaskText,
   type Designer,
   type ReviewEvent,
   type TaskItem,
@@ -140,7 +141,12 @@ export function DesignerDashboard({
     return tasksInPeriod.filter((t) => {
       if (statusFilter === "pending" && t.is_completed) return false;
       if (statusFilter === "completed" && !t.is_completed) return false;
-      if (query && !t.description.toLowerCase().includes(query)) return false;
+      if (
+        query &&
+        !t.description.toLowerCase().includes(query) &&
+        !(t.title ?? "").toLowerCase().includes(query)
+      )
+        return false;
       return true;
     });
   }, [tasksInPeriod, statusFilter, searchQuery]);
@@ -387,7 +393,7 @@ export function DesignerDashboard({
                                     : "text-slate-900 font-medium"
                                 }`}
                               >
-                                {task.description}
+                                {getTaskText(task)}
                               </span>
                               <ItemCountBadge count={getItemCount(task)} />
                               <DueDateBadge task={task} />

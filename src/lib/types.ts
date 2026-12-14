@@ -22,6 +22,11 @@ export function parseItemCount(value: unknown): number | null {
 
 export const MAX_TITLE_LENGTH = 200;
 
+/** Text that names a task in one line: its description, or its title when it has none. */
+export function getTaskText(task: { description: string; title?: string | null }): string {
+  return task.description.trim() || task.title?.trim() || "Untitled task";
+}
+
 /** Files that can be attached to auto-fill a work description. */
 export const DESCRIBE_WORK_TYPES = [
   "image/jpeg",

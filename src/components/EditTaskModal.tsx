@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import { WorkSourceToggle } from "./AddTaskForm";
+import { AttachWorkButton } from "./ui/AttachWorkButton";
 import { DueTimeSelect } from "./ui/DueTimeSelect";
 import { TextCaseButtons } from "./ui/TextCaseButtons";
 import {
@@ -50,6 +51,9 @@ export function EditTaskModal({
   const [syncToErp, setSyncToErp] = useState(Boolean(task.sync_to_erp));
   const onErp = task.external_sync_status === "synced" && Boolean(task.sync_to_erp);
   const [saving, setSaving] = useState(false);
+  // A description is being written from an attached file.
+  const [describing, setDescribing] = useState(false);
+  const [attachError, setAttachError] = useState<string | null>(null);
 
   // Include inactive designer if the task is currently assigned to them
   const selectableDesigners = designers.filter(
@@ -58,8 +62,12 @@ export function EditTaskModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!description.trim()) {
-      onError("Work description cannot be empty.");
+    if (describing) {
+      onError("Wait for the work description to finish writing.");
+      return;
+    }
+    if (!title.trim() && !description.trim()) {
+      onError("Enter a work title or a work description.");
       return;
     }
 
@@ -338,22 +346,41 @@ export function EditTaskModal({
                 htmlFor="edit-description"
                 className="block text-xs font-medium text-slate-700"
               >
-                Work Description
+                Work Description{" "}
+                <span className="font-normal text-slate-400">(optional)</span>
               </label>
-              <TextCaseButtons
-                value={description}
-                disabled={saving}
-                onChange={setDescription}
-              />
+              <div className="flex items-center gap-1.5">
+                <AttachWorkButton
+                  disabled={saving}
+                  onBusyChange={(busy) => {
+                    setDescribing(busy);
+                    if (busy) setAttachError(null);
+                  }}
+                  onDescription={(text) => {
+                    setDescription(text);
+                    document.getElementById("edit-description")?.focus();
+                  }}
+                  onError={setAttachError}
+                />
+                <TextCaseButtons
+                  value={description}
+                  disabled={saving}
+                  onChange={setDescription}
+                />
+              </div>
             </div>
             <textarea
               id="edit-description"
-              required
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
+            {attachError ? (
+              <p role="alert" className="mt-1.5 text-xs text-rose-600">
+                {attachError}
+              </p>
+            ) : null}
           </div>
 
           <label
@@ -392,7 +419,7 @@ export function EditTaskModal({
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || describing}
               className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
             >
               {saving ? "Saving..." : "Save Changes"}

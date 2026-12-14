@@ -110,8 +110,8 @@ function parseTaskInput(
   if (title.length > MAX_TITLE_LENGTH) {
     return { error: `Work title must be at most ${MAX_TITLE_LENGTH} characters.` };
   }
-  if (!description) {
-    return { error: "Work description is required." };
+  if (!title && !description) {
+    return { error: "Work title is required." };
   }
   if (!TASK_PRIORITIES.includes(priority)) {
     return { error: "Work priority must be Major, Complex, Standard, or Routine." };

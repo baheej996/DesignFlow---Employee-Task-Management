@@ -22,7 +22,7 @@ import {
   PriorityBadge,
   ReviewStatusBadge,
 } from "./ui/Badges";
-import { getItemCount } from "@/lib/types";
+import { getItemCount, getTaskText } from "@/lib/types";
 import {
   formatPoints,
   getReviewSummary,
@@ -400,7 +400,7 @@ export function TaskReviewModal({
               id="task-review-title"
               className="mt-1 text-base font-semibold text-slate-900 leading-snug"
             >
-              {task.description}
+              {getTaskText(task)}
             </h3>
             <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-600">
               <span className="inline-flex items-center gap-1.5">

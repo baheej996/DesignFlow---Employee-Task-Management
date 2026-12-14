@@ -220,10 +220,6 @@ export function AddTaskForm({
         setFormError(`${label}Please enter a work title.`);
         return;
       }
-      if (!row.description.trim()) {
-        setFormError(`${label}Please enter a work description.`);
-        return;
-      }
       const parsedItemCount = parseItemCount(row.itemCount);
       if (parsedItemCount === null) {
         setFormError(
@@ -628,7 +624,10 @@ export function AddTaskForm({
                           htmlFor={`task-description-${id}`}
                           className="block text-xs font-medium text-slate-700"
                         >
-                          Work Description
+                          Work Description{" "}
+                          <span className="font-normal text-slate-400">
+                            (optional)
+                          </span>
                         </label>
                         <div className="flex items-center gap-1.5">
                           <AttachWorkButton
@@ -659,7 +658,6 @@ export function AddTaskForm({
                       </div>
                       <textarea
                         id={`task-description-${id}`}
-                        required
                         rows={2}
                         value={row.description}
                         onChange={(e) =>
