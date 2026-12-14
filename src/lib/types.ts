@@ -22,6 +22,17 @@ export function parseItemCount(value: unknown): number | null {
 
 export const MAX_TITLE_LENGTH = 200;
 
+/** Files that can be attached to auto-fill a work description. */
+export const DESCRIBE_WORK_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "application/pdf",
+] as const;
+
+/** Upload limit for auto description; stays under Vercel's 4.5 MB request cap. */
+export const DESCRIBE_WORK_MAX_BYTES = 4 * 1024 * 1024;
+
 export const WORK_SOURCES =["inhouse", "outsource"] as const;
 
 export type WorkSource = (typeof WORK_SOURCES)[number];

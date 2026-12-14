@@ -11,6 +11,7 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
+import { AttachWorkButton } from "./ui/AttachWorkButton";
 import { DueTimeSelect } from "./ui/DueTimeSelect";
 import { TextCaseButtons } from "./ui/TextCaseButtons";
 import {
@@ -112,7 +113,16 @@ export function AddTaskForm({
   ]);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [formError, setFormError] = useState<string | null>(null);
+  // Rows whose description is being written from an attached file.
+  const [describingRows, setDescribingRows] = useState<string[]>([]);
   const focusRowId = useRef<string | null>(null);
+
+  function setDescribing(rowId: string, busy: boolean) {
+    if (busy) setFormError(null);
+    setDescribingRows((prev) =>
+      busy ? [...prev, rowId] : prev.filter((r) => r !== rowId)
+    );
+  }
 
   // "" means unassigned. Keep a row's designer valid if the designer list changes.
   function resolveDesignerId(id: string) {
@@ -197,6 +207,10 @@ export function AddTaskForm({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setFormError(null);
+    if (describingRows.length > 0) {
+      setFormError("Wait for the work description to finish writing.");
+      return;
+    }
 
     const payload = [];
     for (let i = 0; i < rows.length; i += 1) {
@@ -616,13 +630,32 @@ export function AddTaskForm({
                         >
                           Work Description
                         </label>
-                        <TextCaseButtons
-                          value={row.description}
-                          disabled={submitting}
-                          onChange={(description) =>
-                            updateRow(id, { description })
-                          }
-                        />
+                        <div className="flex items-center gap-1.5">
+                          <AttachWorkButton
+                            disabled={submitting}
+                            onBusyChange={(busy) => setDescribing(id, busy)}
+                            onDescription={(description) => {
+                              updateRow(id, { description });
+                              document
+                                .getElementById(`task-description-${id}`)
+                                ?.focus();
+                            }}
+                            onError={(message) =>
+                              setFormError(
+                                rows.length > 1
+                                  ? `Task ${index + 1}: ${message}`
+                                  : message
+                              )
+                            }
+                          />
+                          <TextCaseButtons
+                            value={row.description}
+                            disabled={submitting}
+                            onChange={(description) =>
+                              updateRow(id, { description })
+                            }
+                          />
+                        </div>
                       </div>
                       <textarea
                         id={`task-description-${id}`}
