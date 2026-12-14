@@ -4,6 +4,7 @@ import { TASK_SELECT } from "@/lib/tasks/select";
 import { syncTaskToErp } from "@/lib/integrations/vandmark/sync";
 import {
   MAX_ITEM_COUNT,
+  MAX_TITLE_LENGTH,
   TASK_PRIORITIES,
   isWorkSource,
   parseItemCount,
@@ -65,6 +66,18 @@ export async function PATCH(
       );
     }
     updates.designer_id = designerId || null;
+  }
+
+  if ("title" in body) {
+    // null or "" clears the title.
+    const title = String(body.title ?? "").trim();
+    if (title.length > MAX_TITLE_LENGTH) {
+      return NextResponse.json(
+        { error: `Work title must be at most ${MAX_TITLE_LENGTH} characters.` },
+        { status: 400 }
+      );
+    }
+    updates.title = title || null;
   }
 
   if ("description" in body) {

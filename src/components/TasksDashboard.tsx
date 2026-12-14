@@ -234,7 +234,9 @@ export function TasksDashboard({
         return false;
       }
       if (query) {
-        const matchesDesc = task.description.toLowerCase().includes(query);
+        const matchesDesc =
+          task.description.toLowerCase().includes(query) ||
+          (task.title ?? "").toLowerCase().includes(query);
         const matchesDesigner = (task.designer?.name ?? "")
           .toLowerCase()
           .includes(query);
@@ -355,7 +357,7 @@ export function TasksDashboard({
         tone: ok ? "success" : "error",
         title: ok ? "Added to ERP" : "Not Added to ERP",
         detail: ok
-          ? `"${data.task.description}" was created on the company ERP.`
+          ? `"${data.task.title || data.task.description}" was created on the company ERP.`
           : data.task.external_sync_error || "Please try again.",
       });
     } catch (err) {
@@ -922,6 +924,11 @@ export function TasksDashboard({
                                   : "text-slate-800"
                               }`}
                             >
+                              {task.title ? (
+                                <span className="block font-semibold text-slate-900">
+                                  {task.title}
+                                </span>
+                              ) : null}
                               {task.description}
                             </button>
                           </div>
@@ -1048,6 +1055,11 @@ export function TasksDashboard({
                               : "text-slate-900 font-medium"
                           }`}
                         >
+                          {task.title ? (
+                            <span className="block font-semibold text-slate-900">
+                              {task.title}
+                            </span>
+                          ) : null}
                           {task.description}
                           {getItemCount(task) > 1 ? (
                             <span className="ml-1.5 align-middle">

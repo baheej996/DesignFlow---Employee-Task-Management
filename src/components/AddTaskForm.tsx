@@ -16,6 +16,7 @@ import { TextCaseButtons } from "./ui/TextCaseButtons";
 import {
   MAX_BULK_TASKS,
   MAX_ITEM_COUNT,
+  MAX_TITLE_LENGTH,
   TASK_PRIORITIES,
   WORK_SOURCES,
   WORK_SOURCE_LABELS,
@@ -43,6 +44,7 @@ interface TaskRow {
   /** Submission key; renewed whenever the row changes so edits are not deduplicated away. */
   idempotencyKey: string;
   designerId: string;
+  title: string;
   description: string;
   priority: TaskPriority;
   itemCount: string;
@@ -83,6 +85,7 @@ function newRow(base?: Partial<TaskRow>): TaskRow {
     dueTime: "",
     syncToErp: false,
     ...base,
+    title: base?.title ?? "",
     description: base?.description ?? "",
     itemCount: base?.itemCount ?? "1",
     rowId: crypto.randomUUID(),
@@ -127,11 +130,11 @@ export function AddTaskForm({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose, submitting]);
 
-  // Focus the description of a row that was just added.
+  // Focus the title of a row that was just added.
   useEffect(() => {
     if (!focusRowId.current) return;
     document
-      .getElementById(`task-description-${focusRowId.current}`)
+      .getElementById(`task-title-${focusRowId.current}`)
       ?.focus();
     focusRowId.current = null;
   }, [rows]);
@@ -168,7 +171,11 @@ export function AddTaskForm({
       dueTime: last?.dueTime,
       syncToErp: last?.syncToErp,
       ...(copyFrom
-        ? { description: copyFrom.description, itemCount: copyFrom.itemCount }
+        ? {
+            title: copyFrom.title,
+            description: copyFrom.description,
+            itemCount: copyFrom.itemCount,
+          }
         : {}),
     });
     focusRowId.current = row.rowId;
@@ -195,6 +202,10 @@ export function AddTaskForm({
     for (let i = 0; i < rows.length; i += 1) {
       const row = rows[i];
       const label = rows.length > 1 ? `Task ${i + 1}: ` : "";
+      if (!row.title.trim()) {
+        setFormError(`${label}Please enter a work title.`);
+        return;
+      }
       if (!row.description.trim()) {
         setFormError(`${label}Please enter a work description.`);
         return;
@@ -213,6 +224,7 @@ export function AddTaskForm({
       payload.push({
         assignedDate,
         designerId: resolveDesignerId(row.designerId) || null,
+        title: row.title.trim(),
         description: row.description.trim(),
         priority: row.priority,
         itemCount: parsedItemCount,
@@ -569,6 +581,36 @@ export function AddTaskForm({
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-1.5">
                         <label
+                          htmlFor={`task-title-${id}`}
+                          className="block text-xs font-medium text-slate-700"
+                        >
+                          Work Title{" "}
+                          <span className="font-normal text-slate-400">
+                            (also the ERP task title)
+                          </span>
+                        </label>
+                        <TextCaseButtons
+                          value={row.title}
+                          disabled={submitting}
+                          onChange={(title) => updateRow(id, { title })}
+                        />
+                      </div>
+                      <input
+                        id={`task-title-${id}`}
+                        type="text"
+                        required
+                        maxLength={MAX_TITLE_LENGTH}
+                        autoFocus={index === 0}
+                        value={row.title}
+                        onChange={(e) => updateRow(id, { title: e.target.value })}
+                        placeholder="e.g. Diwali sale poster"
+                        className={`${inputClass} placeholder:text-slate-400`}
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <label
                           htmlFor={`task-description-${id}`}
                           className="block text-xs font-medium text-slate-700"
                         >
@@ -586,7 +628,6 @@ export function AddTaskForm({
                         id={`task-description-${id}`}
                         required
                         rows={2}
-                        autoFocus={index === 0}
                         value={row.description}
                         onChange={(e) =>
                           updateRow(id, { description: e.target.value })

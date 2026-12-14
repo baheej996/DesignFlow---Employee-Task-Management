@@ -58,6 +58,7 @@ export function erpPriorityFor(
 
 interface TaskRow {
   id: string;
+  title?: string | null;
   description: string;
   due_date: string | null;
   due_time: string | null;
@@ -108,7 +109,8 @@ export async function syncTaskToErp(
   const { data, error } = await supabase
     .from("tasks")
     .select(
-      "id, description, due_date, due_time, work_source, sync_to_erp, designer_id, external_idempotency_key, external_sync_status, designer:designers ( name, erp_employee_id )"
+      // `*` picks up `title` once migration 0011 is applied, and still works before.
+      "*, designer:designers ( name, erp_employee_id )"
     )
     .eq("id", taskId)
     .single();
@@ -163,7 +165,8 @@ export async function syncTaskToErp(
 
   try {
     const input: ErpTaskInput = {
-      title: task.description,
+      // The work title; older tasks without one fall back to the description.
+      title: task.title?.trim() || task.description,
       dueDate: task.due_date || teamToday(),
       dueTime: task.due_date ? dueTime : "",
       assignedTo: task.designer.erp_employee_id,

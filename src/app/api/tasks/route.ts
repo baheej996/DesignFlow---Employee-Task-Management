@@ -6,6 +6,7 @@ import { syncTaskToErp } from "@/lib/integrations/vandmark/sync";
 import {
   MAX_BULK_TASKS,
   MAX_ITEM_COUNT,
+  MAX_TITLE_LENGTH,
   TASK_PRIORITIES,
   isWorkSource,
   parseItemCount,
@@ -66,6 +67,7 @@ export async function GET(request: NextRequest) {
 interface ValidTaskInput {
   assignedDate: string;
   designerId: string;
+  title: string;
   description: string;
   priority: TaskPriority;
   itemCount: number;
@@ -83,6 +85,7 @@ function parseTaskInput(
 ): { task: ValidTaskInput } | { error: string } {
   const assignedDate = String(body.assignedDate ?? "").trim();
   const designerId = String(body.designerId ?? "").trim();
+  const title = String(body.title ?? "").trim();
   const description = String(body.description ?? "").trim();
   const priority = String(body.priority ?? "").trim() as TaskPriority;
   const isCompleted = Boolean(body.isCompleted);
@@ -103,6 +106,9 @@ function parseTaskInput(
   // An empty or missing designer saves the task as unassigned.
   if (designerId && !UUID_REGEX.test(designerId)) {
     return { error: "Please select a valid designer." };
+  }
+  if (title.length > MAX_TITLE_LENGTH) {
+    return { error: `Work title must be at most ${MAX_TITLE_LENGTH} characters.` };
   }
   if (!description) {
     return { error: "Work description is required." };
@@ -136,6 +142,7 @@ function parseTaskInput(
     task: {
       assignedDate,
       designerId,
+      title,
       description,
       priority,
       itemCount,
@@ -238,7 +245,8 @@ export async function POST(request: NextRequest) {
       description: t.description,
       priority: t.priority,
       // Only sent when not the default, so task creation keeps working before
-      // migrations 0004 / 0006 / 0008 / 0009 are applied.
+      // migrations 0004 / 0006 / 0008 / 0009 / 0011 are applied.
+      ...(t.title ? { title: t.title } : {}),
       ...(t.itemCount !== 1 ? { item_count: t.itemCount } : {}),
       ...(t.workSource !== "inhouse" ? { work_source: t.workSource } : {}),
       ...(t.dueDate ? { due_date: t.dueDate } : {}),

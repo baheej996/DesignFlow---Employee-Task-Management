@@ -20,7 +20,9 @@ export function parseItemCount(value: unknown): number | null {
   return Number.isInteger(n) && n >= 1 && n <= MAX_ITEM_COUNT ? n : null;
 }
 
-export const WORK_SOURCES = ["inhouse", "outsource"] as const;
+export const MAX_TITLE_LENGTH = 200;
+
+export const WORK_SOURCES =["inhouse", "outsource"] as const;
 
 export type WorkSource = (typeof WORK_SOURCES)[number];
 
@@ -147,6 +149,8 @@ export interface TaskItem extends TaskReviewFields {
   assigned_date: string;
   /** null while the task is unassigned (migration 0007). */
   designer_id: string | null;
+  /** Short work title (migration 0011); null on older tasks. Optional until applied. */
+  title?: string | null;
   description: string;
   priority: TaskPriority;
   /** Number of items delivered under this task (migration 0004). Optional until applied. */

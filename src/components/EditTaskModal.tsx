@@ -7,6 +7,7 @@ import { DueTimeSelect } from "./ui/DueTimeSelect";
 import { TextCaseButtons } from "./ui/TextCaseButtons";
 import {
   MAX_ITEM_COUNT,
+  MAX_TITLE_LENGTH,
   TASK_PRIORITIES,
   getDueTime,
   getItemCount,
@@ -36,6 +37,7 @@ export function EditTaskModal({
   const [assignedDate, setAssignedDate] = useState(task.assigned_date);
   // "" means unassigned.
   const [designerId, setDesignerId] = useState(task.designer_id ?? "");
+  const [title, setTitle] = useState(task.title ?? "");
   const [description, setDescription] = useState(task.description);
   const [priority, setPriority] = useState<TaskPriority>(task.priority);
   const [itemCount, setItemCount] = useState(String(getItemCount(task)));
@@ -80,6 +82,10 @@ export function EditTaskModal({
         body: JSON.stringify({
           assignedDate,
           designerId: designerId || null,
+          // Only sent when changed, so editing keeps working before migration 0011.
+          ...(title.trim() !== (task.title ?? "").trim()
+            ? { title: title.trim() || null }
+            : {}),
           description: description.trim(),
           priority,
           // Only sent when changed, so editing keeps working before migration 0004.
@@ -298,6 +304,31 @@ export function EditTaskModal({
               labelledBy="edit-source-label"
               value={workSource}
               onChange={setWorkSource}
+            />
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <label
+                htmlFor="edit-work-title"
+                className="block text-xs font-medium text-slate-700"
+              >
+                Work Title
+              </label>
+              <TextCaseButtons
+                value={title}
+                disabled={saving}
+                onChange={setTitle}
+              />
+            </div>
+            <input
+              id="edit-work-title"
+              type="text"
+              maxLength={MAX_TITLE_LENGTH}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g. Diwali sale poster"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
           </div>
 
