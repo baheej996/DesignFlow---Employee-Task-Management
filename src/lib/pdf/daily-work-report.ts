@@ -98,11 +98,31 @@ export interface DailyReportData {
   totalItems: number;
 }
 
-/** Task description with its item count appended when more than one, e.g. "Poster design (x5)". */
-export function formatTaskDescriptionWithCount(task: TaskItem): string {
+/**
+ * A task for the report: its work title (with the item count when more than
+ * one, e.g. "Diwali poster (x5)") and its description, either of which may be
+ * empty. Tasks without a title show their description in the title's place.
+ */
+export interface ReportTaskText {
+  heading: string;
+  detail: string;
+}
+
+export function formatReportTask(task: TaskItem): ReportTaskText {
   const count = getItemCount(task);
-  const text = getTaskText(task);
-  return count > 1 ? `${text} (x${count})` : text;
+  const title = task.title?.trim() ?? "";
+  const description = task.description.trim();
+  const heading = title || getTaskText(task);
+  return {
+    heading: count > 1 ? `${heading} (x${count})` : heading,
+    detail: title ? description : "",
+  };
+}
+
+/** The report task as one block of text: title line, then the description. */
+export function formatTaskDescriptionWithCount(task: TaskItem): string {
+  const { heading, detail } = formatReportTask(task);
+  return detail ? `${heading}\n${detail}` : heading;
 }
 
 export function formatTaskRowDate(task: TaskItem, data: DailyReportData): string {
@@ -284,6 +304,10 @@ async function buildDailyWorkReportPdf(params: {
     ? "No completed tasks recorded for this period."
     : "No completed tasks recorded for this date.";
   const tableBody: RowInput[] = [];
+  const styledTaskCells = new Map<
+    object,
+    { headingLines: string[]; detailLines: string[] }
+  >();
 
   if (data.designerGroups.length === 0) {
     tableBody.push(
@@ -306,6 +330,8 @@ async function buildDailyWorkReportPdf(params: {
         const taskCell = {
           content: formatTaskDescriptionWithCount(task),
           styles: { fillColor: groupBg },
+          // Read by the draw hooks below to print the title in bold.
+          reportTask: formatReportTask(task),
         };
         const categoryCell = {
           content: task.priority,
@@ -396,6 +422,45 @@ async function buildDailyWorkReportPdf(params: {
       overflow: "linebreak",
     },
     columnStyles,
+    // Tasks with a title and a description: bold title, then the description
+    // in grey. The cell's size comes from the plain text, so this only takes
+    // over when the styled lines fit in the same number of lines.
+    willDrawCell: (hook) => {
+      const meta = (hook.cell.raw as { reportTask?: ReportTaskText } | null)?.reportTask;
+      if (hook.section !== "body" || !meta?.detail) return;
+      const width =
+        hook.cell.width - hook.cell.padding("left") - hook.cell.padding("right");
+      doc.setFont("helvetica", "bold");
+      const headingLines = doc.splitTextToSize(meta.heading, width) as string[];
+      doc.setFont("helvetica", "normal");
+      const detailLines = doc.splitTextToSize(meta.detail, width) as string[];
+      if (headingLines.length + detailLines.length > hook.cell.text.length) return;
+      styledTaskCells.set(hook.cell, { headingLines, detailLines });
+      hook.cell.text = [""];
+    },
+    didDrawCell: (hook) => {
+      const lines = styledTaskCells.get(hook.cell);
+      if (!lines) return;
+      const fontSize = hook.cell.styles.fontSize;
+      const lineHeight = fontSize * doc.getLineHeightFactor();
+      const total = lines.headingLines.length + lines.detailLines.length;
+      const pos = hook.cell.getTextPos();
+      // Same placement autotable uses for vertically centred text.
+      let lineY = pos.y + fontSize * (2 - 1.15) - (total / 2) * lineHeight;
+      doc.setFontSize(fontSize);
+      doc.setFont("helvetica", "bold");
+      doc.setTextColor(15, 23, 42);
+      for (const line of lines.headingLines) {
+        doc.text(line, pos.x, lineY);
+        lineY += lineHeight;
+      }
+      doc.setFont("helvetica", "normal");
+      doc.setTextColor(71, 85, 105);
+      for (const line of lines.detailLines) {
+        doc.text(line, pos.x, lineY);
+        lineY += lineHeight;
+      }
+    },
   });
 
   // Add page numbers & footer on every page

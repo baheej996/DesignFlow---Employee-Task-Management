@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Calendar, Eye, FileDown, ExternalLink, User, X } from "lucide-react";
 import { PriorityBadge } from "./ui/Badges";
 import {
-  formatTaskDescriptionWithCount,
+  formatReportTask,
   formatTaskRowDate,
   prepareDailyWorkReportData,
   type WorkReportOptions,
@@ -587,7 +587,21 @@ export function ExportDailyReportModal({
                               </td>
                             ) : null}
                             <td className="py-2.5 px-3 text-slate-800 border-t border-l border-slate-200 leading-snug">
-                              {formatTaskDescriptionWithCount(task)}
+                              {(() => {
+                                const { heading, detail } = formatReportTask(task);
+                                return (
+                                  <>
+                                    <span className={detail ? "block font-semibold text-slate-900" : undefined}>
+                                      {heading}
+                                    </span>
+                                    {detail ? (
+                                      <span className="block mt-0.5 text-slate-600">
+                                        {detail}
+                                      </span>
+                                    ) : null}
+                                  </>
+                                );
+                              })()}
                             </td>
                             <td
                               className={`py-2.5 px-2.5 text-center font-semibold border-t border-l border-slate-200 ${
