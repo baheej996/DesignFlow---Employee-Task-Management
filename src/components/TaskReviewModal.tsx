@@ -400,8 +400,13 @@ export function TaskReviewModal({
               id="task-review-title"
               className="mt-1 text-base font-semibold text-slate-900 leading-snug"
             >
-              {getTaskText(task)}
+              {task.title?.trim() || getTaskText(task)}
             </h3>
+            {task.title?.trim() && task.description.trim() ? (
+              <p className="mt-1 text-sm text-slate-600 leading-snug whitespace-pre-line">
+                {task.description}
+              </p>
+            ) : null}
             <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-600">
               <span className="inline-flex items-center gap-1.5">
                 <DesignerAvatar

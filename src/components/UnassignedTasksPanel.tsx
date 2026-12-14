@@ -1,5 +1,6 @@
 "use client";
 
+import { TaskText } from "./ui/TaskText";
 import { useState } from "react";
 import { Inbox, Pencil, Plus, Trash2, UserCheck } from "lucide-react";
 import {
@@ -106,7 +107,7 @@ export function UnassignedTasksPanel({
                     title="Edit task"
                     className="min-w-0 flex-1 text-left text-sm leading-snug text-slate-800 break-words hover:text-indigo-700 hover:underline underline-offset-2 cursor-pointer"
                   >
-                    {getTaskText(task)}
+                    <TaskText task={task} clampDescription />
                   </button>
 
                   {confirmDeleteId === task.id ? (

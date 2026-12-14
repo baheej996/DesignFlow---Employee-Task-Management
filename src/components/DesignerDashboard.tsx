@@ -1,5 +1,6 @@
 "use client";
 
+import { TaskText } from "./ui/TaskText";
 import { useMemo, useState } from "react";
 import {
   AlertCircle,
@@ -13,7 +14,6 @@ import {
 import { DesignerAvatar, DueDateBadge, ItemCountBadge } from "./ui/Badges";
 import {
   getItemCount,
-  getTaskText,
   type Designer,
   type ReviewEvent,
   type TaskItem,
@@ -393,7 +393,7 @@ export function DesignerDashboard({
                                     : "text-slate-900 font-medium"
                                 }`}
                               >
-                                {getTaskText(task)}
+                                <TaskText task={task} />
                               </span>
                               <ItemCountBadge count={getItemCount(task)} />
                               <DueDateBadge task={task} />
