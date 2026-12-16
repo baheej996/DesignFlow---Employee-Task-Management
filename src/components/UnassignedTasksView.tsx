@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AddTaskForm } from "./AddTaskForm";
 import { EditTaskModal } from "./EditTaskModal";
+import { useManagerInbox } from "./ManagerInbox";
 import { UnassignedTasksPanel } from "./UnassignedTasksPanel";
 import { PageHeader } from "./ui/PageHeader";
 import { ToastPopup, useToast } from "./ui/Toast";
@@ -29,6 +30,7 @@ export function UnassignedTasksView({
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
   const [isAddOpen, setIsAddOpen] = useState(false);
   const { toast, showToast, dismissToast } = useToast();
+  const { setUnassignedCount } = useManagerInbox();
   const hasMountedRef = useRef(false);
 
   if (initialTasks !== prevInitialTasks) {
@@ -50,6 +52,11 @@ export function UnassignedTasksView({
         a.assigned_date.localeCompare(b.assigned_date) ||
         a.created_at.localeCompare(b.created_at)
     );
+
+  const unassignedCount = unassigned.length;
+  useEffect(() => {
+    setUnassignedCount(unassignedCount);
+  }, [unassignedCount, setUnassignedCount]);
 
   function setBusy(taskId: string, busy: boolean) {
     setBusyTaskIds((prev) => ({ ...prev, [taskId]: busy }));

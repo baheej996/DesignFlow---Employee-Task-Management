@@ -46,6 +46,8 @@ export async function loadTasks(
     designerId?: string | null;
     /** Only tasks with no designer. */
     unassigned?: boolean;
+    /** Only tasks that are not completed. */
+    pending?: boolean;
   } = {}
 ): Promise<{ tasks: TaskItem[]; error: string | null }> {
   const { data, error } = await fetchAllRows<Record<string, unknown>>(() => {
@@ -54,6 +56,7 @@ export async function loadTasks(
     if (filters.to) query = query.lte("assigned_date", filters.to);
     if (filters.designerId) query = query.eq("designer_id", filters.designerId);
     if (filters.unassigned) query = query.is("designer_id", null);
+    if (filters.pending) query = query.eq("is_completed", false);
     return query
       .order("assigned_date", { ascending: false })
       .order("created_at", { ascending: false })

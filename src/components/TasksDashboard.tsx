@@ -24,7 +24,7 @@ import { ExportDailyReportModal } from "./ExportDailyReportModal";
 import { TaskReviewModal } from "./TaskReviewModal";
 import { UnassignedTasksPanel } from "./UnassignedTasksPanel";
 import { DueSoonPanel } from "./DueSoonPanel";
-import { useErpRequests } from "./useErpRequests";
+import { useManagerInbox } from "./ManagerInbox";
 import { ToastPopup, useToast } from "./ui/Toast";
 import { formatDate } from "@/lib/format-date";
 import { describeErpResults } from "@/lib/tasks/erp-results";
@@ -167,7 +167,7 @@ export function TasksDashboard({
   const [reviewingTask, setReviewingTask] = useState<TaskItem | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busyTaskIds, setBusyTaskIds] = useState<Record<string, boolean>>({});
-  const { requests: erpRequests } = useErpRequests();
+  const { requests: erpRequests, setUnassignedCount } = useManagerInbox();
   const { toast, showToast, dismissToast } = useToast();
 
   // Unassigned tasks live in their own panel; the table and KPIs show assigned ones.
@@ -186,6 +186,11 @@ export function TasksDashboard({
     );
     return { assignedTasks: assigned, unassignedTasks: unassigned };
   }, [tasks]);
+
+  const unassignedCount = unassignedTasks.length;
+  useEffect(() => {
+    setUnassignedCount(unassignedCount);
+  }, [unassignedCount, setUnassignedCount]);
 
   const stats = useMemo(() => {
     let pending = 0;

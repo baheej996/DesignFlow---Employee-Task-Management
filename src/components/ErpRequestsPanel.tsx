@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { ClipboardCheck, FileText, RefreshCw, X } from "lucide-react";
-import { useErpRequests } from "./useErpRequests";
+import { useManagerInbox } from "./ManagerInbox";
 import { DueTimeSelect } from "./ui/DueTimeSelect";
 import { formatDate } from "@/lib/format-date";
 import {
@@ -42,7 +42,7 @@ export function ErpRequestsPanel({
   onApproved,
   onRejected,
 }: ErpRequestsPanelProps) {
-  const { requests, loading, error, refresh, removeRequest } = useErpRequests();
+  const { requests, loading, error, refresh, removeRequest } = useManagerInbox();
   const [reviewing, setReviewing] = useState<ErpTaskRequest | null>(null);
 
   function finishReview(id: string) {

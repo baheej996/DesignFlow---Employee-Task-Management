@@ -7,6 +7,7 @@ import {
   BarChart3,
   CheckSquare,
   ClipboardCheck,
+  Columns3,
   Download,
   Inbox,
   Layers,
@@ -19,6 +20,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { ManagerInboxProvider, useManagerInboxState } from "./ManagerInbox";
 import { lockPagesAction } from "@/app/unlock/actions";
 import { isLockedPath } from "@/lib/page-lock-paths";
 
@@ -39,6 +41,7 @@ interface AppShellProps {
 
 const MANAGER_NAV_ITEMS = [
   { href: "/", label: "Task Dashboard", icon: CheckSquare },
+  { href: "/designer-board", label: "Designer Board", icon: Columns3 },
   { href: "/erp-requests", label: "ERP Requests", icon: ClipboardCheck },
   { href: "/unassigned", label: "Unassigned Tasks", icon: Inbox },
   { href: "/reports", label: "Reports", icon: BarChart3 },
@@ -60,6 +63,13 @@ export function AppShell({
   const NAV_ITEMS =
     variant === "designer" ? DESIGNER_NAV_ITEMS : MANAGER_NAV_ITEMS;
   const pathname = usePathname();
+  const inbox = useManagerInboxState(variant === "manager");
+  /** Items waiting for the manager, by menu link. */
+  const waiting: Record<string, number> =
+    variant === "manager"
+      ? { "/erp-requests": inbox.requests.length, "/unassigned": inbox.unassignedCount }
+      : {};
+  const totalWaiting = Object.values(waiting).reduce((sum, n) => sum + n, 0);
   const showLock = variant === "manager" && isLockedPath(pathname);
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
@@ -120,6 +130,7 @@ export function AppShell({
         >
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
+            const count = waiting[item.href] ?? 0;
             const active =
               item.href === "/"
                 ? pathname === "/"
@@ -130,9 +141,11 @@ export function AppShell({
                 key={item.href}
                 href={item.href}
                 onClick={onNavigate}
-                title={isCompact ? item.label : undefined}
+                title={
+                  isCompact ? `${item.label}${count > 0 ? ` (${count} waiting)` : ""}` : undefined
+                }
                 aria-current={active ? "page" : undefined}
-                className={`flex items-center rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                className={`relative flex items-center rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                   isCompact ? "justify-center" : "gap-3"
                 } ${
                   active
@@ -143,6 +156,12 @@ export function AppShell({
                 <Icon className="h-4.5 w-4.5 shrink-0" />
                 {!isCompact ? (
                   <span className="truncate">{item.label}</span>
+                ) : null}
+                {count > 0 ? (
+                  <CountBadge
+                    count={count}
+                    className={isCompact ? "absolute right-0.5 top-0.5" : "ml-auto"}
+                  />
                 ) : null}
               </Link>
             );
@@ -218,6 +237,7 @@ export function AppShell({
   }
 
   return (
+    <ManagerInboxProvider value={inbox}>
     <div className="min-h-screen flex flex-col md:flex-row bg-slate-50">
       {/* Desktop Left Sidebar */}
       <aside
@@ -287,10 +307,17 @@ export function AppShell({
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              aria-label="Open navigation menu"
-              className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-700 hover:bg-slate-50 cursor-pointer"
+              aria-label={
+                totalWaiting > 0
+                  ? `Open navigation menu, ${totalWaiting} waiting`
+                  : "Open navigation menu"
+              }
+              className="relative rounded-lg border border-slate-200 bg-white p-1.5 text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
               <Menu className="h-5 w-5" />
+              {totalWaiting > 0 ? (
+                <CountBadge count={totalWaiting} className="absolute -right-2 -top-2" />
+              ) : null}
             </button>
 
             <Link href="/" className="flex items-center gap-2 min-w-0">
@@ -399,5 +426,24 @@ export function AppShell({
         </div>
       </main>
     </div>
+    </ManagerInboxProvider>
+  );
+}
+
+/** Red count of waiting items, with a pulse so new work is noticed. */
+function CountBadge({ count, className }: { count: number; className: string }) {
+  return (
+    <span className={`inline-flex ${className}`}>
+      <span className="relative inline-flex">
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 rounded-full bg-rose-500 opacity-60 animate-ping motion-reduce:hidden"
+        />
+        <span className="relative inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[11px] font-semibold leading-none text-white">
+          {count > 99 ? "99+" : count}
+          <span className="sr-only"> waiting</span>
+        </span>
+      </span>
+    </span>
   );
 }
