@@ -6,6 +6,7 @@ import {
   type TaskPriority,
   type WorkSource,
 } from "@/lib/types";
+import { mayAlreadyBeOnErp } from "@/lib/tasks/erp-results";
 
 export { DueDateBadge } from "./DueDateBadge";
 
@@ -123,7 +124,7 @@ export function WorkSourceBadge({ source }: { source: WorkSource }) {
 /**
  * Shows whether a task marked "Also add to ERP" reached the company ERP.
  * Hidden for DesignFlow-only tasks. When `onSend` is given, a task that was
- * not sent (or failed) can be sent again from the badge.
+ * not sent (or failed) can be dealt with from the badge.
  */
 export function ErpStatusBadge({
   task,
@@ -136,6 +137,7 @@ export function ErpStatusBadge({
     external_sync_status: ExternalSyncStatus;
     external_sync_error: string | null;
     external_task_id: string | null;
+    erp_request_id?: string | null;
   };
   onSend?: () => void;
   busy?: boolean;
@@ -161,14 +163,24 @@ export function ErpStatusBadge({
   }
 
   if (task.external_sync_status === "syncing" || busy) {
-    return (
-      <span className={`${base} border-sky-200 bg-sky-50 text-sky-700`}>
+    const sending = `${base} border-sky-200 bg-sky-50 text-sky-700`;
+    // Clickable, because an attempt that was cut off stays in this state.
+    return onSend && !busy ? (
+      <button
+        type="button"
+        onClick={onSend}
+        title="If this stays for more than 3 minutes, click to check it."
+        className={`${sending} cursor-pointer`}
+      >
         ERP: sending…
-      </span>
+      </button>
+    ) : (
+      <span className={sending}>ERP: sending…</span>
     );
   }
 
-  if (!task.designer_id) {
+  const unsure = mayAlreadyBeOnErp(task);
+  if (!task.designer_id && !unsure) {
     return (
       <span
         title="Will be added to the company ERP once a team member is assigned"
@@ -180,8 +192,8 @@ export function ErpStatusBadge({
   }
 
   const failed = task.external_sync_status === "failed";
-  const label = failed ? "ERP failed" : "ERP: not sent";
-  const style = failed
+  const label = unsure ? "Check ERP first" : failed ? "ERP failed" : "ERP: not sent";
+  const style = failed && !unsure
     ? "border-rose-200 bg-rose-50 text-rose-700"
     : "border-amber-200 bg-amber-50 text-amber-800";
   const title = task.external_sync_error || "Not added to the company ERP yet";
@@ -197,10 +209,10 @@ export function ErpStatusBadge({
     <button
       type="button"
       onClick={onSend}
-      title={`${title}\nClick to send to the ERP again.`}
+      title={`${title}\n${failed ? "Click to choose what to do." : "Click to send to the ERP."}`}
       className={`${base} ${style} hover:brightness-95 cursor-pointer`}
     >
-      {label} · {failed ? "Retry" : "Send"}
+      {unsure ? label : `${label} · ${failed ? "Retry" : "Send"}`}
     </button>
   );
 }

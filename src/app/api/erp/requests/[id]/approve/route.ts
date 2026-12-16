@@ -8,7 +8,7 @@ import {
   type ErpAccount,
 } from "@/lib/integrations/vandmark/erp-client";
 import { isErpRequestId, requestDbError } from "@/lib/integrations/vandmark/requests";
-import { syncTaskToErp } from "@/lib/integrations/vandmark/sync";
+import { erpDeadline, syncTaskToErp } from "@/lib/integrations/vandmark/sync";
 import { isDateString } from "@/lib/tasks/load";
 import { TASK_SELECT } from "@/lib/tasks/select";
 import {
@@ -39,6 +39,7 @@ export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const startedAt = Date.now();
   const auth = await getAuthorizedManager();
   if (!auth.authorized) {
     return auth.reason === "unauthenticated" ? fail("Unauthorized", 401) : fail("Forbidden", 403);
@@ -84,7 +85,10 @@ export async function POST(
   let account: ErpAccount;
   let erpRequest: ErpTaskRequest;
   try {
-    account = await requireErpAccount(auth.supabase, auth.manager);
+    account = {
+      ...(await requireErpAccount(auth.supabase, auth.manager)),
+      deadline: startedAt + 20_000,
+    };
     erpRequest = await requireMyPendingRequest(account, id);
   } catch (err) {
     return fail(
@@ -118,13 +122,15 @@ export async function POST(
     return fail(insertError ? requestDbError(insertError) : "Failed to save the task.", 500);
   }
 
-  const outcome = await syncTaskToErp(auth.supabase, inserted.id, auth.manager);
+  const outcome = await syncTaskToErp(auth.supabase, inserted.id, auth.manager, {
+    deadline: erpDeadline(startedAt),
+  });
 
   // Confirm the ERP really closed the request, rather than assuming it did.
   let warning: string | null = null;
   if (outcome.status === "synced") {
     try {
-      const after = await getErpTaskRequest(account, id);
+      const after = await getErpTaskRequest({ ...account, deadline: startedAt + 56_000 }, id);
       if (after.status !== "ACCEPTED") {
         warning = `The ERP task was created, but the request still shows as ${
           after.status.toLowerCase() || "unknown"

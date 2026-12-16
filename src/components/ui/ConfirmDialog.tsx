@@ -3,10 +3,11 @@
 import { useEffect, useRef } from "react";
 import { AlertTriangle } from "lucide-react";
 
-/** Blocking "are you sure?" popup for actions that can't be undone. */
+/** Blocking "are you sure?" popup, optionally with a second choice. */
 export function ConfirmDialog({
   title,
   confirmLabel,
+  otherChoice,
   busy,
   onConfirm,
   onCancel,
@@ -14,6 +15,7 @@ export function ConfirmDialog({
 }: {
   title: string;
   confirmLabel: string;
+  otherChoice?: { label: string; onClick: () => void };
   busy: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -48,7 +50,7 @@ export function ConfirmDialog({
           <div className="mt-2 space-y-2 text-sm text-slate-600">{children}</div>
         </div>
       </div>
-      <div className="mt-6 flex justify-end gap-2">
+      <div className="mt-6 flex flex-wrap justify-end gap-2">
         <button
           type="button"
           autoFocus
@@ -58,6 +60,16 @@ export function ConfirmDialog({
         >
           Cancel
         </button>
+        {otherChoice ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={otherChoice.onClick}
+            className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 cursor-pointer"
+          >
+            {otherChoice.label}
+          </button>
+        ) : null}
         <button
           type="button"
           disabled={busy}

@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getAuthorizedManager } from "@/lib/auth/require-manager";
 import { TASK_SELECT } from "@/lib/tasks/select";
 import { isDateString, loadTasks } from "@/lib/tasks/load";
-import { syncTaskToErp } from "@/lib/integrations/vandmark/sync";
+import { erpDeadline, hasTimeToSend, syncTaskToErp } from "@/lib/integrations/vandmark/sync";
 import {
   MAX_BULK_TASKS,
   MAX_ITEM_COUNT,
@@ -276,8 +276,11 @@ export async function POST(request: NextRequest) {
   // until a designer is assigned (see PATCH).
   const toSync = insertedTasks.filter((t) => t.sync_to_erp && t.designer_id);
   if (toSync.length > 0) {
+    // One time limit for all: tasks it doesn't reach are left ready to send.
+    const deadline = erpDeadline(Date.now());
     for (const task of toSync) {
-      await syncTaskToErp(auth.supabase, task.id, auth.manager);
+      if (!hasTimeToSend(deadline)) break;
+      await syncTaskToErp(auth.supabase, task.id, auth.manager, { deadline });
     }
     const { data: refreshed } = await auth.supabase
       .from("tasks")

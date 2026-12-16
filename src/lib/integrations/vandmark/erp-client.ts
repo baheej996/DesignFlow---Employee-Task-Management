@@ -22,15 +22,37 @@ import type { ErpTaskRequest } from "@/lib/types";
 /** The ERP's web app, used for links to request attachments. */
 const ERP_SITE_URL = "https://www.erp.vandmark.com";
 const DEFAULT_API_URL = "https://erp.backend.vandmark.com/api/v1/";
-const REQUEST_TIMEOUT_MS = 15_000;
+const REQUEST_TIMEOUT_MS = 20_000;
+/** Creating a task is the slowest call, and the one that is worst to give up on. */
+const CREATE_TIMEOUT_MS = 40_000;
+/** Connection problems that happen before anything reaches the ERP. */
+const NEVER_CONNECTED = new Set([
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "UND_ERR_CONNECT_TIMEOUT",
+]);
 
 export class ErpError extends Error {
+  /** A server or connection fault that may pass, so trying again can help. */
+  readonly temporary: boolean;
+  /** The ERP was never reached, so it can't have acted on the request. */
+  readonly neverReached: boolean;
+  /** Set when creating a task failed in a way that may still have created it. */
+  readonly maybeCreated: boolean;
+
   constructor(
     message: string,
-    readonly httpStatus?: number
+    readonly httpStatus?: number,
+    flags: { temporary?: boolean; neverReached?: boolean; maybeCreated?: boolean } = {}
   ) {
     super(message);
     this.name = "ErpError";
+    this.temporary = flags.temporary ?? (httpStatus !== undefined && httpStatus >= 500);
+    this.neverReached = flags.neverReached ?? false;
+    this.maybeCreated = flags.maybeCreated ?? false;
   }
 }
 
@@ -40,6 +62,8 @@ export interface ErpAccount {
   password: string;
   /** Saved by the lead, rather than the owner's login from the site settings. */
   saved: boolean;
+  /** Time (ms) by which calls made with this account must give up. */
+  deadline?: number;
 }
 
 export interface ErpEmployee {
@@ -108,16 +132,32 @@ function tokenExpiry(token: string): number {
   return Date.now() + 10 * 60 * 1000;
 }
 
-async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  deadline = Infinity,
+  timeoutMs = REQUEST_TIMEOUT_MS
+): Promise<Response> {
+  const wait = Math.min(timeoutMs, deadline - Date.now());
+  if (wait <= 0) {
+    throw new ErpError("The ERP did not respond in time.", undefined, {
+      temporary: true,
+      neverReached: true,
+    });
+  }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), wait);
   try {
     return await fetch(url, { ...init, signal: controller.signal, cache: "no-store" });
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") {
-      throw new ErpError("The ERP did not respond in time.");
+      throw new ErpError("The ERP did not respond in time.", undefined, { temporary: true });
     }
-    throw new ErpError("Could not reach the ERP.");
+    const code = (err as { cause?: { code?: string } } | null)?.cause?.code ?? "";
+    throw new ErpError("Could not reach the ERP.", undefined, {
+      temporary: true,
+      neverReached: NEVER_CONNECTED.has(code),
+    });
   } finally {
     clearTimeout(timer);
   }
@@ -168,13 +208,17 @@ async function login(account: ErpAccount): Promise<string> {
   const first = session.loginPath ?? (account.saved ? attempts[0][0] : attempts[1][0]);
   attempts.sort((a, b) => Number(b[0] === first) - Number(a[0] === first));
 
-  let problem: string | null = null;
+  let problem: ErpError | null = null;
   for (const [path, body] of attempts) {
-    const response = await fetchWithTimeout(`${apiUrl()}${path}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify(body),
-    });
+    const response = await fetchWithTimeout(
+      `${apiUrl()}${path}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(body),
+      },
+      account.deadline
+    );
     if (response.ok) {
       const token = findToken(await response.json().catch(() => null));
       if (token) {
@@ -183,12 +227,15 @@ async function login(account: ErpAccount): Promise<string> {
         session.refused = null;
         return token;
       }
-      problem = "The ERP accepted the login but sent no access token.";
+      problem = new ErpError("The ERP accepted the login but sent no access token.");
     } else if (![400, 401, 403, 404].includes(response.status)) {
-      problem = `ERP login failed (${await describeFailure(response)}).`;
+      problem = new ErpError(
+        `ERP login failed (${await describeFailure(response)}).`,
+        response.status
+      );
     }
   }
-  if (problem) throw new ErpError(problem);
+  if (problem) throw problem;
 
   const message = "The ERP did not accept this username and password.";
   session.refused = { message, until: Date.now() + REFUSED_LOGIN_MS };
@@ -206,17 +253,23 @@ async function getToken(account: ErpAccount, forceRefresh = false): Promise<stri
 async function erpFetch(
   account: ErpAccount,
   path: string,
-  init: RequestInit = {}
+  init: RequestInit = {},
+  timeoutMs?: number
 ): Promise<Response> {
   const send = async (token: string) =>
-    fetchWithTimeout(`${apiUrl()}${path}`, {
-      ...init,
-      headers: {
-        Accept: "application/json",
-        ...(init.headers ?? {}),
-        Authorization: `Bearer ${token}`,
+    fetchWithTimeout(
+      `${apiUrl()}${path}`,
+      {
+        ...init,
+        headers: {
+          Accept: "application/json",
+          ...(init.headers ?? {}),
+          Authorization: `Bearer ${token}`,
+        },
       },
-    });
+      account.deadline,
+      timeoutMs
+    );
 
   let response = await send(await getToken(account));
   if (response.status === 401) {
@@ -248,6 +301,11 @@ function str(value: unknown): string {
 export async function checkErpLogin(account: ErpAccount): Promise<void> {
   // The lead asked for this check, so try even a login that was refused before.
   await login(account);
+}
+
+/** Signs in unless this server already has a working session for the account. */
+export async function ensureErpSignIn(account: ErpAccount): Promise<void> {
+  await getToken(account);
 }
 
 /** Employees that tasks can be assigned to. */
@@ -322,11 +380,26 @@ export async function createErpTask(
   form.append("priority", input.priority);
   form.append("status", "PENDING");
 
-  const response = await erpFetch(account, "projects/tasks/", { method: "POST", body: form });
+  // Sign in first, so that any connection fault below is about the task itself.
+  await getToken(account);
+  let response: Response;
+  try {
+    response = await erpFetch(
+      account,
+      "projects/tasks/",
+      { method: "POST", body: form },
+      CREATE_TIMEOUT_MS
+    );
+  } catch (err) {
+    if (!(err instanceof ErpError) || !err.temporary || err.neverReached) throw err;
+    throw new ErpError(err.message, err.httpStatus, { temporary: true, maybeCreated: true });
+  }
   if (!response.ok) {
+    // A server error can come after the task was saved; other refusals can't.
     throw new ErpError(
       `The ERP rejected the task (${await describeFailure(response)}).`,
-      response.status
+      response.status,
+      { maybeCreated: response.status >= 500 }
     );
   }
   const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;

@@ -6,14 +6,20 @@
  * task that is "synced" is never sent again. Edits in DesignFlow are not
  * copied to the ERP.
  *
+ * Faults before the task is sent are retried here. Once it has been sent, a
+ * missing reply may hide a success, so it is only sent again when the lead
+ * confirms that the ERP doesn't have it.
+ *
  * A task approved from an ERP task request carries that request's id; creating
  * it on the ERP is also what accepts the request there.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getDueTime, getWorkSource } from "@/lib/types";
+import { ERP_MAYBE_SENT, mayAlreadyBeOnErp } from "@/lib/tasks/erp-results";
+import { getDueTime, getWorkSource, type ErpTaskRequest } from "@/lib/types";
 import {
   ErpError,
   createErpTask,
+  ensureErpSignIn,
   findErpCompanyId,
   getErpTaskRequest,
   type ErpAccount,
@@ -27,6 +33,12 @@ const INHOUSE_COMPANY = process.env.VANDMARK_ERP_INHOUSE_COMPANY?.trim() || "Van
 const UTC_OFFSET = process.env.VANDMARK_ERP_UTC_OFFSET?.trim() || "+05:30";
 /** A task stuck in "syncing" this long (e.g. a crashed request) may be retried. */
 const STALE_SYNC_MS = 3 * 60 * 1000;
+/** Routes that send tasks may run for 60 s; this leaves time to save the result. */
+const SYNC_BUDGET_MS = 52_000;
+/** Time kept free for creating the task once everything before it is done. */
+const CREATE_RESERVE_MS = 25_000;
+/** Pauses before trying again after a temporary ERP fault. */
+const RETRY_PAUSES_MS = [2_000, 4_000, 8_000];
 
 export type ErpSyncOutcome =
   | { status: "synced"; externalTaskId: string | null }
@@ -72,6 +84,8 @@ interface TaskRow {
   designer_id: string | null;
   external_idempotency_key: string;
   external_sync_status: string;
+  external_sync_error: string | null;
+  external_synced_at: string | null;
   erp_request_id?: string | null;
   designer: { name: string; erp_employee_id: string | null } | null;
 }
@@ -107,11 +121,69 @@ async function log(
   });
 }
 
+/** When work started at `startedAt` must be finished, for syncTaskToErp's deadline. */
+export function erpDeadline(startedAt: number): number {
+  return startedAt + SYNC_BUDGET_MS;
+}
+
+/** Whether another task can still be sent before this deadline. */
+export function hasTimeToSend(deadline: number): boolean {
+  return Date.now() < deadline - CREATE_RESERVE_MS;
+}
+
+/** Runs a step that can't create anything, again after temporary faults while time allows. */
+async function withRetries<T>(step: () => Promise<T>, until: number): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await step();
+    } catch (err) {
+      const pause = RETRY_PAUSES_MS[attempt];
+      const again = err instanceof ErpError && err.temporary && !err.maybeCreated;
+      if (!again || pause === undefined || Date.now() + pause >= until) throw err;
+      await new Promise((resolve) => setTimeout(resolve, pause));
+    }
+  }
+}
+
+/** Records that the lead found this task on the ERP, so it is never sent there. */
+export async function markTaskAlreadyOnErp(
+  supabase: SupabaseClient,
+  taskId: string
+): Promise<ErpSyncOutcome> {
+  const { data, error } = await supabase
+    .from("tasks")
+    .update({
+      external_sync_status: "synced",
+      external_sync_error: null,
+      external_synced_at: new Date().toISOString(),
+    })
+    .eq("id", taskId)
+    .eq("sync_to_erp", true)
+    .eq("external_sync_status", "failed")
+    .select("*");
+  if (error) return { status: "failed", reason: error.message };
+  if (!data || data.length === 0) {
+    return { status: "skipped", reason: "This task has changed. Refresh the page." };
+  }
+  await log(supabase, data[0] as unknown as TaskRow, "synced", {
+    message: "Marked by the lead as already on the ERP; nothing was sent.",
+  });
+  return { status: "already_synced" };
+}
+
 /** Sends one task to the ERP if it is marked for it and not yet sent. */
 export async function syncTaskToErp(
   supabase: SupabaseClient,
   taskId: string,
-  manager: { user_id: string; is_owner: boolean }
+  manager: { user_id: string; is_owner: boolean },
+  {
+    deadline = erpDeadline(Date.now()),
+    confirmedMissing = false,
+  }: {
+    deadline?: number;
+    /** The lead checked that the ERP doesn't have this task. */
+    confirmedMissing?: boolean;
+  } = {}
 ): Promise<ErpSyncOutcome> {
   const { data, error } = await supabase
     .from("tasks")
@@ -128,6 +200,23 @@ export async function syncTaskToErp(
 
   if (!task.sync_to_erp) return { status: "skipped", reason: "Task is DesignFlow only." };
   if (task.external_sync_status === "synced") return { status: "already_synced" };
+
+  // Checked before anything below can replace the saved warning.
+  if (mayAlreadyBeOnErp(task) && !confirmedMissing) {
+    return { status: "failed", reason: task.external_sync_error ?? ERP_MAYBE_SENT };
+  }
+  if (task.external_sync_status === "syncing") {
+    const startedAt = Date.parse(task.external_synced_at ?? "") || 0;
+    if (Date.now() - startedAt < STALE_SYNC_MS) {
+      return { status: "skipped", reason: "Task is already being sent." };
+    }
+    // An earlier attempt was cut off, possibly after the ERP had the task.
+    if (!task.erp_request_id) {
+      const reason = `${ERP_MAYBE_SENT} Sending it was interrupted.`;
+      await setStatus(supabase, task.id, "failed", reason);
+      return { status: "failed", reason };
+    }
+  }
 
   if (!task.designer_id || !task.designer) {
     const reason = "Waiting for a team member to be assigned.";
@@ -152,18 +241,27 @@ export async function syncTaskToErp(
     return { status: "waiting", reason: NO_ERP_LOGIN };
   }
 
-  // Claim the task: only one request can move it to "syncing".
+  const prepareUntil = deadline - CREATE_RESERVE_MS;
+  if (!hasTimeToSend(deadline)) {
+    const reason = "Not sent yet, because the ERP was slow. Click Send to add it.";
+    await setStatus(supabase, task.id, "pending", reason);
+    return { status: "waiting", reason };
+  }
+
+  // Claim the task: only one request can move it to "syncing", and only from
+  // the state read above (each claim changes external_synced_at).
   const nowIso = new Date().toISOString();
-  const staleBefore = new Date(Date.now() - STALE_SYNC_MS).toISOString();
-  const { data: claimed, error: claimError } = await supabase
+  const claim = supabase
     .from("tasks")
     .update({ external_sync_status: "syncing", external_sync_error: null, external_synced_at: nowIso })
     .eq("id", task.id)
     .eq("sync_to_erp", true)
-    .or(
-      `external_sync_status.in.(pending,failed,not_configured),and(external_sync_status.eq.syncing,external_synced_at.lt.${staleBefore})`
-    )
-    .select("id");
+    .eq("external_sync_status", task.external_sync_status);
+  const { data: claimed, error: claimError } = await (
+    task.external_synced_at
+      ? claim.eq("external_synced_at", task.external_synced_at)
+      : claim.is("external_synced_at", null)
+  ).select("id");
   if (claimError) return { status: "failed", reason: claimError.message };
   if (!claimed || claimed.length === 0) {
     return { status: "skipped", reason: "Task is already being sent." };
@@ -181,7 +279,12 @@ export async function syncTaskToErp(
   try {
     // Re-read the request first: it may have been handled since, either on the
     // ERP itself or by an earlier attempt whose reply never arrived.
-    const request = task.erp_request_id ? await getErpTaskRequest(account, task.erp_request_id) : null;
+    const preparing: ErpAccount = { ...account, deadline: prepareUntil };
+    await withRetries(() => ensureErpSignIn(preparing), prepareUntil);
+    const requestId = task.erp_request_id;
+    const request: ErpTaskRequest | null = requestId
+      ? await withRetries(() => getErpTaskRequest(preparing, requestId), prepareUntil)
+      : null;
     if (request?.status === "ACCEPTED") {
       await supabase
         .from("tasks")
@@ -211,10 +314,16 @@ export async function syncTaskToErp(
       assignedTo: task.designer.erp_employee_id,
       // A request keeps the priority the designer asked for.
       priority: request?.priority ?? erpPriorityFor(task.due_date, dueTime),
-      companyId: isInhouse ? await findErpCompanyId(account, INHOUSE_COMPANY) : null,
+      companyId: isInhouse
+        ? await withRetries(() => findErpCompanyId(preparing, INHOUSE_COMPANY), prepareUntil)
+        : null,
       ...(request ? { description: task.description, taskRequestId: request.id } : {}),
     };
-    const externalTaskId = await createErpTask(account, input);
+    // Retried only while the ERP was never reached, so it can't create two.
+    const externalTaskId = await withRetries(
+      () => createErpTask({ ...account, deadline }, input),
+      prepareUntil
+    );
 
     await supabase
       .from("tasks")
@@ -231,7 +340,11 @@ export async function syncTaskToErp(
     });
     return { status: "synced", externalTaskId };
   } catch (err) {
-    const reason = err instanceof Error ? err.message : "Sending to the ERP failed.";
+    let reason = err instanceof Error ? err.message : "Sending to the ERP failed.";
+    if (err instanceof ErpError && !task.erp_request_id) {
+      if (err.maybeCreated) reason = `${ERP_MAYBE_SENT} ${reason}`;
+      else if (err.temporary) reason += " The task was not sent.";
+    }
     await supabase
       .from("tasks")
       .update({ external_sync_status: "failed", external_sync_error: reason })

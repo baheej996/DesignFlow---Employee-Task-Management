@@ -27,7 +27,8 @@ import { DueSoonPanel } from "./DueSoonPanel";
 import { useManagerInbox } from "./ManagerInbox";
 import { ToastPopup, useToast } from "./ui/Toast";
 import { formatDate } from "@/lib/format-date";
-import { describeErpResults } from "@/lib/tasks/erp-results";
+import { describeErpResults, mayAlreadyBeOnErp } from "@/lib/tasks/erp-results";
+import { ConfirmDialog } from "./ui/ConfirmDialog";
 import {
   DesignerAvatar,
   DueDateBadge,
@@ -167,6 +168,7 @@ export function TasksDashboard({
   const [isExportModalOpen, setIsExportModalOpen] = useState<boolean>(false);
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
   const [reviewingTask, setReviewingTask] = useState<TaskItem | null>(null);
+  const [erpProblemTask, setErpProblemTask] = useState<TaskItem | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busyTaskIds, setBusyTaskIds] = useState<Record<string, boolean>>({});
   const { requests: erpRequests, setUnassignedCount } = useManagerInbox();
@@ -309,22 +311,44 @@ export function TasksDashboard({
     });
   }
 
-  async function handleSendToErp(task: TaskItem) {
+  async function handleSendToErp(
+    task: TaskItem,
+    action: "send" | "send_again" | "already_there" = "send"
+  ) {
+    setErpProblemTask(null);
     setTaskBusy(task.id, true);
     try {
-      const response = await fetch(`/api/tasks/${task.id}/erp-sync`, { method: "POST" });
-      const data = (await response.json()) as { task?: TaskItem; error?: string };
+      const response = await fetch(`/api/tasks/${task.id}/erp-sync`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const data = (await response.json()) as {
+        outcome?: { status: string; reason?: string };
+        task?: TaskItem;
+        error?: string;
+      };
       if (!response.ok || !data.task) {
         throw new Error(data.error || "Failed to send to the ERP.");
       }
       setTasks((prev) => prev.map((t) => (t.id === task.id ? data.task! : t)));
       const ok = data.task.external_sync_status === "synced";
+      const unsure = mayAlreadyBeOnErp(data.task);
+      const name = data.task.title || data.task.description;
       showToast({
-        tone: ok ? "success" : "error",
-        title: ok ? "Added to ERP" : "Not Added to ERP",
+        tone: ok ? "success" : unsure ? "warning" : "error",
+        title: ok
+          ? action === "already_there"
+            ? "Marked as Already in ERP"
+            : "Added to ERP"
+          : unsure
+            ? "Check ERP First"
+            : "Not Added to ERP",
         detail: ok
-          ? `"${data.task.title || data.task.description}" was created on the company ERP.`
-          : data.task.external_sync_error || "Please try again.",
+          ? action === "already_there"
+            ? `Nothing was sent for "${name}".`
+            : `"${name}" is on the company ERP.`
+          : data.task.external_sync_error || data.outcome?.reason || "Please try again.",
       });
     } catch (err) {
       showToast({
@@ -888,7 +912,11 @@ export function TasksDashboard({
                             <ErpStatusBadge
                               task={task}
                               busy={isBusy}
-                              onSend={() => handleSendToErp(task)}
+                              onSend={() =>
+                            task.external_sync_status === "failed"
+                              ? setErpProblemTask(task)
+                              : handleSendToErp(task)
+                          }
                             />
                             {task.review_status ? (
                               <>
@@ -1061,7 +1089,11 @@ export function TasksDashboard({
                         <ErpStatusBadge
                           task={task}
                           busy={isBusy}
-                          onSend={() => handleSendToErp(task)}
+                          onSend={() =>
+                            task.external_sync_status === "failed"
+                              ? setErpProblemTask(task)
+                              : handleSendToErp(task)
+                          }
                         />
                         {task.review_status ? (
                           <ReviewStatusBadge status={task.review_status} />
@@ -1293,6 +1325,41 @@ export function TasksDashboard({
             });
           }}
         />
+      ) : null}
+
+      {erpProblemTask ? (
+        <ConfirmDialog
+          title={
+            mayAlreadyBeOnErp(erpProblemTask)
+              ? "Is this task already in the ERP?"
+              : "This task was not added to the ERP"
+          }
+          confirmLabel={
+            mayAlreadyBeOnErp(erpProblemTask) ? "It's not there, send again" : "Try again"
+          }
+          otherChoice={{
+            label: "Already in ERP",
+            onClick: () => handleSendToErp(erpProblemTask, "already_there"),
+          }}
+          busy={false}
+          onConfirm={() =>
+            handleSendToErp(
+              erpProblemTask,
+              mayAlreadyBeOnErp(erpProblemTask) ? "send_again" : "send"
+            )
+          }
+          onCancel={() => setErpProblemTask(null)}
+        >
+          <p className="font-medium text-slate-900 break-words">
+            {erpProblemTask.title || erpProblemTask.description}
+          </p>
+          <p className="break-words">{erpProblemTask.external_sync_error}</p>
+          <p>
+            {mayAlreadyBeOnErp(erpProblemTask)
+              ? "Search for it in the ERP before you choose. Sending it again when it is already there creates a second copy."
+              : "If you added it to the ERP yourself, choose Already in ERP and it won't be sent."}
+          </p>
+        </ConfirmDialog>
       ) : null}
 
       {editingTask ? (

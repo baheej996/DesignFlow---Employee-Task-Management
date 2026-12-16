@@ -8,7 +8,7 @@ import {
   type ErpEmployee,
 } from "@/lib/integrations/vandmark/erp-client";
 
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 /**
  * Checks the lead's own ERP connection: signs in and loads the employee list used to link
