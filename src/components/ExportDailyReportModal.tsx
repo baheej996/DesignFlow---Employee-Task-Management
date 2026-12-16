@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Calendar, Eye, FileDown, ExternalLink, User, X } from "lucide-react";
+import { SendToPortal } from "./SendToPortal";
 import { PriorityBadge } from "./ui/Badges";
 import {
   formatReportTask,
@@ -120,16 +121,17 @@ export function ExportDailyReportModal({
   const [designerId, setDesignerId] = useState<string>("");
   const [exporting, setExporting] = useState(false);
   const [openingTab, setOpeningTab] = useState(false);
+  const [sending, setSending] = useState(false);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape" && !exporting) {
+      if (e.key === "Escape" && !exporting && !sending) {
         onClose();
       }
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose, exporting]);
+  }, [onClose, exporting, sending]);
 
   const selectedDesigner = designerId
     ? designers.find((d) => d.id === designerId) ?? null
@@ -298,7 +300,7 @@ export function ExportDailyReportModal({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-3 sm:p-4"
       onClick={() => {
-        if (!exporting) onClose();
+        if (!exporting && !sending) onClose();
       }}
     >
       <div
@@ -324,7 +326,7 @@ export function ExportDailyReportModal({
           </div>
           <button
             type="button"
-            disabled={exporting}
+            disabled={exporting || sending}
             onClick={onClose}
             aria-label="Close popup"
             className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors cursor-pointer"
@@ -620,6 +622,31 @@ export function ExportDailyReportModal({
             </div>
           </div>
 
+          <SendToPortal
+            date={startDate}
+            taskCount={report.completedTasks.length}
+            // The portal records daily team reports, so only a whole day for the whole team is sent.
+            blockedReason={
+              !datesValid
+                ? null
+                : report.isRange
+                  ? "To send a copy to the Team Portal, choose a single day."
+                  : designerId
+                    ? "To send a copy to the Team Portal, choose all team members."
+                    : report.completedTasks.length === 0
+                      ? "There are no completed tasks to send to the Team Portal for this day."
+                      : null
+            }
+            disabled={!datesValid || exporting}
+            getPdfBase64={async () => {
+              const { createDailyWorkReportPdfBase64 } = await import(
+                "@/lib/pdf/daily-work-report"
+              );
+              return createDailyWorkReportPdfBase64({ options, tasks });
+            }}
+            onBusyChange={setSending}
+          />
+
           {/* Footer Actions */}
           <div className="flex flex-wrap items-center justify-between gap-2.5 px-5 sm:px-6 py-4 border-t border-slate-200 bg-white shrink-0">
             <button
@@ -635,7 +662,7 @@ export function ExportDailyReportModal({
             <div className="flex items-center gap-2.5 ml-auto">
               <button
                 type="button"
-                disabled={exporting}
+                disabled={exporting || sending}
                 onClick={onClose}
                 className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
               >

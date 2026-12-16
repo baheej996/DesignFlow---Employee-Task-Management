@@ -506,3 +506,13 @@ export async function createDailyWorkReportPdfBlobUrl(params: {
   const blobUrl = URL.createObjectURL(blob);
   return { blobUrl, exportedCount, filename };
 }
+
+/** The same PDF as base64 text, for sending to another site. */
+export async function createDailyWorkReportPdfBase64(params: {
+  options: WorkReportOptions;
+  tasks: TaskItem[];
+}): Promise<string> {
+  const { doc } = await buildDailyWorkReportPdf(params);
+  const dataUri = doc.output("datauristring");
+  return dataUri.slice(dataUri.indexOf("base64,") + "base64,".length);
+}

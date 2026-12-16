@@ -343,3 +343,11 @@ export interface IntegrationLogItem {
   error_message: string | null;
   created_at: string;
 }
+
+/** What the Team Portal reported after a daily report was sent to it. */
+export interface PortalSendResult {
+  status: "imported" | "duplicate";
+  leadName: string;
+  reportDate: string;
+  itemCount: number;
+}
