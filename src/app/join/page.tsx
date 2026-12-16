@@ -8,7 +8,7 @@ import { JoinForm } from "./JoinForm";
 // The address holds a private invitation, so never pass it on to other sites.
 export const metadata: Metadata = { referrer: "no-referrer", robots: { index: false } };
 
-type SearchParams = Promise<{ invite?: string | string[] }>;
+type SearchParams = Promise<{ invite?: string | string[]; created?: string | string[] }>;
 
 /** Where an invited team lead chooses a password. */
 export default function JoinPage({ searchParams }: { searchParams: SearchParams }) {
@@ -32,7 +32,26 @@ export default function JoinPage({ searchParams }: { searchParams: SearchParams 
 }
 
 async function Invitation({ searchParams }: { searchParams: SearchParams }) {
-  const { invite: raw } = await searchParams;
+  const { invite: raw, created } = await searchParams;
+  if (created) {
+    return (
+      <>
+        <h1 className="text-base font-semibold text-slate-900">Almost done: check your email</h1>
+        <p className="mt-2 text-sm text-slate-600">
+          Your account has been created. Open the confirmation email we sent you and click the link
+          in it, then sign in with the password you chose. If it isn&apos;t in your inbox, look in
+          the spam folder.
+        </p>
+        <Link
+          href="/login"
+          className="mt-5 inline-block text-sm font-medium text-indigo-700 hover:text-indigo-900"
+        >
+          Go to sign in
+        </Link>
+      </>
+    );
+  }
+
   const token = typeof raw === "string" ? raw : "";
   const supabase = await createClient();
 
@@ -55,7 +74,14 @@ async function Invitation({ searchParams }: { searchParams: SearchParams }) {
     );
   }
 
-  const { data } = await supabase.rpc("get_lead_invite", { p_token: token });
+  const { data, error } = await supabase.rpc("get_lead_invite", { p_token: token });
+  if (error) {
+    return (
+      <p role="alert" className="text-sm text-rose-700">
+        Could not check your invitation. Please refresh the page to try again.
+      </p>
+    );
+  }
   const invite = (
     data as { email: string; full_name: string; team_name: string }[] | null
   )?.[0];

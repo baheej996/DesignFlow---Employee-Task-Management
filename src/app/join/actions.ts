@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
-export type JoinState = { error?: string; confirmEmail?: boolean };
+export type JoinState = { error?: string };
 
 /** Creates the invited lead's account. The email comes from the invitation, not the form. */
 export async function joinAction(_prev: JoinState, formData: FormData): Promise<JoinState> {
@@ -20,7 +20,8 @@ export async function joinAction(_prev: JoinState, formData: FormData): Promise<
   const { data: claims } = await supabase.auth.getClaims();
   if (claims?.claims) return { error: "Sign out of the other account first, then open the link again." };
 
-  const { data } = await supabase.rpc("get_lead_invite", { p_token: token });
+  const { data, error: inviteError } = await supabase.rpc("get_lead_invite", { p_token: token });
+  if (inviteError) return { error: "Could not check your invitation. Please try again." };
   const invite = (data as { email: string; full_name: string }[] | null)?.[0];
   if (!invite) return { error: "This link has expired or was already used. Ask for a new one." };
 
@@ -41,5 +42,6 @@ export async function joinAction(_prev: JoinState, formData: FormData): Promise<
     revalidatePath("/", "layout");
     redirect("/");
   }
-  return { confirmEmail: true };
+  // The invitation is used up now, so leave its page before it reloads as invalid.
+  redirect("/join?created=1");
 }

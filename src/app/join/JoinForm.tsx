@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { AlertCircle, ArrowRight, CheckCircle2 } from "lucide-react";
+import { AlertCircle, ArrowRight } from "lucide-react";
 import { joinAction, type JoinState } from "./actions";
 
 const initialState: JoinState = {};
@@ -11,21 +11,6 @@ const labelClass = "block text-xs font-medium text-slate-700 mb-1.5";
 
 export function JoinForm({ invite, email }: { invite: string; email: string }) {
   const [state, formAction, pending] = useActionState(joinAction, initialState);
-
-  if (state.confirmEmail) {
-    return (
-      <p
-        role="status"
-        className="flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800"
-      >
-        <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
-        <span>
-          Your account is ready. Open the email we sent to {email} to confirm your address, then
-          sign in.
-        </span>
-      </p>
-    );
-  }
 
   return (
     <form action={formAction} className="space-y-4">
