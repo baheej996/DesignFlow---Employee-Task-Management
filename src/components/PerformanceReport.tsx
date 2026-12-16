@@ -287,7 +287,7 @@ export function PerformanceReport({
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+          <div className="grid grid-cols-4 lg:grid-cols-7 gap-2 sm:gap-3">
             {[
               { label: "Reviews", value: t.reviews },
               { label: "Approvals", value: t.approvals, tone: "text-emerald-700" },
@@ -301,9 +301,14 @@ export function PerformanceReport({
                 tone: t.net < 0 ? "text-rose-700" : t.net > 0 ? "text-emerald-700" : undefined,
               },
             ].map((kpi) => (
-              <div key={kpi.label} className="rounded-xl border border-slate-200 bg-white p-4">
-                <p className="text-xs font-medium text-slate-500">{kpi.label}</p>
-                <p className={`mt-1 text-2xl font-semibold ${kpi.tone ?? "text-slate-900"}`}>
+              <div
+                key={kpi.label}
+                className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 max-sm:last:col-span-2"
+              >
+                <p className="text-[11px] leading-tight sm:text-xs font-medium text-slate-500">
+                  {kpi.label}
+                </p>
+                <p className={`mt-1 text-lg sm:text-2xl font-semibold ${kpi.tone ?? "text-slate-900"}`}>
                   {kpi.value}
                 </p>
               </div>
@@ -311,13 +316,13 @@ export function PerformanceReport({
           </div>
 
           <section className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-2">
+            <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center gap-x-2 gap-y-1">
               <Trophy className="h-4.5 w-4.5 text-amber-500" />
               <h2 className="text-sm font-semibold text-slate-900">
                 {formatMonthLabel(month)}
               </h2>
               <span className="text-xs text-slate-500">
-                · click a team member to see the review records
+                <span className="max-sm:hidden">· </span>click a team member to see the review records
               </span>
             </div>
 
@@ -326,7 +331,30 @@ export function PerformanceReport({
                 No team members or review activity for this month.
               </p>
             ) : (
-              <div className="overflow-x-auto">
+              <>
+              {/* Phones: one card per person, so no column is off-screen. */}
+              <ul className="md:hidden divide-y divide-slate-100">
+                <li className="bg-slate-50/80 px-4 py-3">
+                  <div className="flex items-center justify-between gap-2 text-sm font-semibold text-slate-900">
+                    <span>Team Total</span>
+                    <NetPoints value={t.net} />
+                  </div>
+                  <MainResults row={t} />
+                  <p className="mt-2 text-[11px] text-slate-500">
+                    {t.submissions} submission{t.submissions === 1 ? "" : "s"} ·{" "}
+                    {t.firstSubmissionApprovals} approved on first submission
+                  </p>
+                </li>
+                {report.rows.map((row) => (
+                  <DesignerCard
+                    key={row.key}
+                    row={row}
+                    open={expanded === row.key}
+                    onToggle={() => setExpanded((k) => (k === row.key ? null : row.key))}
+                  />
+                ))}
+              </ul>
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left border-collapse text-sm">
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -376,6 +404,7 @@ export function PerformanceReport({
                   </tfoot>
                 </table>
               </div>
+              </>
             )}
           </section>
 
@@ -388,6 +417,176 @@ export function PerformanceReport({
         </>
       )}
     </div>
+  );
+}
+
+type Results = Pick<
+  DesignerMonthRow,
+  "tasksAssigned" | "tasksCompleted" | "approvals" | "revisions" | "firstPassRate"
+>;
+
+function NetPoints({ value }: { value: number }) {
+  return (
+    <span
+      className={`shrink-0 text-sm font-semibold ${
+        value > 0 ? "text-emerald-700" : value < 0 ? "text-rose-700" : "text-slate-900"
+      }`}
+    >
+      {formatPoints(value, true)} pts
+    </span>
+  );
+}
+
+function ResultGrid({
+  items,
+  className,
+}: {
+  items: { label: string; value: string | number; tone?: string }[];
+  className: string;
+}) {
+  return (
+    <dl className={`mt-2.5 grid gap-1.5 text-center ${className}`}>
+      {items.map((item) => (
+        <div
+          key={item.label}
+          className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white px-1 py-1.5"
+        >
+          <dt className="text-[11px] leading-tight text-slate-500">{item.label}</dt>
+          <dd className={`text-sm font-semibold ${item.tone ?? "text-slate-900"}`}>{item.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function MainResults({ row }: { row: Results }) {
+  return (
+    <ResultGrid
+      className="grid-cols-4"
+      items={[
+        { label: "Done", value: `${row.tasksCompleted}/${row.tasksAssigned}` },
+        { label: "Approved", value: row.approvals, tone: "text-emerald-700" },
+        { label: "Revisions", value: row.revisions, tone: "text-amber-700" },
+        { label: "First-Pass", value: formatRate(row.firstPassRate) },
+      ]}
+    />
+  );
+}
+
+/** A team member's month on phones; the rest of the numbers show when opened. */
+function DesignerCard({
+  row,
+  open,
+  onToggle,
+}: {
+  row: DesignerMonthRow;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <li className={open ? "bg-indigo-50/40" : ""}>
+      <div className="cursor-pointer px-4 py-3" onClick={onToggle}>
+        <button
+          type="button"
+          aria-expanded={open}
+          className="flex w-full items-center gap-2 py-1 text-left cursor-pointer"
+        >
+          <DesignerAvatar name={row.name} color={row.color} />
+          <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-900">
+            {row.name}
+            {!row.isActive ? (
+              <span className="ml-1 text-[10px] text-slate-500">(archived)</span>
+            ) : null}
+          </span>
+          <NetPoints value={row.net} />
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
+              open ? "rotate-180" : ""
+            }`}
+          />
+        </button>
+        <MainResults row={row} />
+      </div>
+      {open ? (
+        <div className="px-4 pb-4">
+          <ResultGrid
+            className="grid-cols-3 !mt-0"
+            items={[
+              { label: "Submissions", value: row.submissions },
+              { label: "Reviews", value: row.reviews },
+              { label: "1st-Sub. Approvals", value: row.firstSubmissionApprovals },
+              {
+                label: "Bonus",
+                value: row.bonus > 0 ? `+${formatPoints(row.bonus)}` : "0",
+                tone: "text-emerald-700",
+              },
+              {
+                label: "Deductions",
+                value: row.deduction > 0 ? `−${formatPoints(row.deduction)}` : "0",
+                tone: "text-rose-700",
+              },
+            ]}
+          />
+          {row.events.length === 0 ? (
+            <p className="pt-3 text-xs text-slate-500">
+              No review records for {row.name} this month.
+            </p>
+          ) : (
+            <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+              {row.events.map((e) => {
+                const bonus = toNumber(e.bonus_points);
+                const deduction = toNumber(e.deduction_points);
+                return (
+                  <li key={e.id} className="space-y-1.5 px-3 py-2.5 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="min-w-0 break-words text-slate-800">{e.task_description}</p>
+                      <span
+                        className={`shrink-0 font-medium ${
+                          bonus > 0
+                            ? "text-emerald-700"
+                            : deduction > 0
+                              ? "text-rose-700"
+                              : "text-slate-500"
+                        }`}
+                      >
+                        {bonus > 0
+                          ? `+${formatPoints(bonus)}`
+                          : deduction > 0
+                            ? `−${formatPoints(deduction)}`
+                            : "0"}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`inline-flex rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${EVENT_TONES[e.event_type]}`}
+                      >
+                        {EVENT_LABELS[e.event_type]}
+                      </span>
+                      {e.is_first_submission && e.event_type === "approved" ? (
+                        <span className="text-[10px] font-medium text-indigo-600">
+                          1st submission
+                        </span>
+                      ) : null}
+                      <PriorityBadge priority={e.task_priority} />
+                      {!e.task_id ? (
+                        <span className="text-[10px] text-slate-500">(task deleted)</span>
+                      ) : null}
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      {formatDateTime(e.occurred_at)} · Round {e.round_number}
+                      {e.revision_number ? ` · Revision #${e.revision_number}` : ""}
+                    </p>
+                    {e.feedback ? (
+                      <p className="whitespace-pre-wrap break-words text-slate-600">{e.feedback}</p>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      ) : null}
+    </li>
   );
 }
 

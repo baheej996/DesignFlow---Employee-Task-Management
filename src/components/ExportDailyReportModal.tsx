@@ -308,7 +308,7 @@ export function ExportDailyReportModal({
         aria-modal="true"
         aria-labelledby="export-pdf-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl max-h-[92vh] flex flex-col bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden"
+        className="w-full max-w-3xl max-h-[92dvh] flex flex-col bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden"
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-4 px-5 sm:px-6 py-4 border-b border-slate-200 shrink-0">
@@ -339,10 +339,12 @@ export function ExportDailyReportModal({
           onSubmit={handleExport}
           className="flex-1 flex flex-col min-h-0"
         >
+          {/* On phones the options and preview scroll together, so the buttons always fit. */}
+          <div className="flex-1 min-h-0 overflow-y-auto sm:contents">
           {/* Controls & Summary */}
           <div className="px-5 sm:px-6 py-4 border-b border-slate-200 bg-slate-50/60 space-y-3 shrink-0">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="max-sm:col-span-2">
                 <label
                   htmlFor="export-report-designer"
                   className="block text-xs font-medium text-slate-700 mb-1.5"
@@ -368,7 +370,7 @@ export function ExportDailyReportModal({
                 </div>
               </div>
 
-              <div>
+              <div className="max-sm:col-span-2">
                 <label
                   htmlFor="export-report-preset"
                   className="block text-xs font-medium text-slate-700 mb-1.5"
@@ -622,6 +624,8 @@ export function ExportDailyReportModal({
             </div>
           </div>
 
+          </div>
+
           <SendToPortal
             date={startDate}
             taskCount={report.completedTasks.length}
@@ -648,30 +652,30 @@ export function ExportDailyReportModal({
           />
 
           {/* Footer Actions */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 px-5 sm:px-6 py-4 border-t border-slate-200 bg-white shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 sm:px-6 py-3 sm:py-4 border-t border-slate-200 bg-white shrink-0">
             <button
               type="button"
               disabled={openingTab || exporting || !datesValid}
               onClick={handleOpenPdfTab}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-2 sm:px-3.5 py-2.5 sm:py-2 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer max-sm:flex-1"
             >
               <ExternalLink className="h-3.5 w-3.5" />
               <span>{openingTab ? "Opening..." : "Open Raw PDF"}</span>
             </button>
 
-            <div className="flex items-center gap-2.5 ml-auto">
+            <div className="flex items-center gap-2.5 sm:ml-auto max-sm:flex-1">
               <button
                 type="button"
                 disabled={exporting || sending}
                 onClick={onClose}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                className="max-sm:hidden rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={exporting || !datesValid}
-                className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-xs sm:text-sm font-medium text-white shadow-xs hover:bg-indigo-700 disabled:opacity-50 transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-indigo-600 px-2 sm:px-4 py-2.5 sm:py-2 max-sm:flex-1 text-xs sm:text-sm font-medium text-white shadow-xs hover:bg-indigo-700 disabled:opacity-50 transition-colors cursor-pointer"
               >
                 <FileDown className="h-4 w-4" />
                 <span>{exporting ? "Generating PDF..." : "Download PDF"}</span>

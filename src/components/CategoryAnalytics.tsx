@@ -193,7 +193,7 @@ export function CategoryAnalytics({
                 key={preset}
                 type="button"
                 onClick={() => applyQuickDate(preset)}
-                className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-700 transition-colors cursor-pointer"
+                className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2 sm:py-1 text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-700 transition-colors cursor-pointer"
               >
                 {label}
               </button>
@@ -201,7 +201,7 @@ export function CategoryAnalytics({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 lg:max-w-xl">
+        <div className="grid grid-cols-2 gap-3 lg:max-w-xl">
           <div>
             <label
               htmlFor="analytics-from"
@@ -214,7 +214,7 @@ export function CategoryAnalytics({
               type="date"
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs sm:text-sm text-slate-800 focus:border-indigo-500 focus:outline-none"
+              className="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 sm:px-3 py-2.5 sm:py-1.5 text-xs sm:text-sm text-slate-800 focus:border-indigo-500 focus:outline-none"
             />
           </div>
 
@@ -230,7 +230,7 @@ export function CategoryAnalytics({
               type="date"
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs sm:text-sm text-slate-800 focus:border-indigo-500 focus:outline-none"
+              className="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 sm:px-3 py-2.5 sm:py-1.5 text-xs sm:text-sm text-slate-800 focus:border-indigo-500 focus:outline-none"
             />
           </div>
 
@@ -260,7 +260,31 @@ export function CategoryAnalytics({
           </span>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Phones: one card per person, so no column is off-screen. */}
+        <ul className="md:hidden divide-y divide-slate-100">
+          <li className="bg-slate-50/90 px-4 py-3">
+            <CountsCard
+              title={`Team Total (${designerMatrix.length})`}
+              counts={matrixTotals.totals}
+              completed={matrixTotals.completed}
+              pending={matrixTotals.pending}
+            />
+          </li>
+          {designerMatrix.map((row) => (
+            <li key={row.designerId} className="px-4 py-3">
+              <CountsCard
+                avatar={<DesignerAvatar name={row.name} color={row.colorToken} />}
+                title={row.name}
+                subtitle={row.role}
+                counts={row.counts}
+                completed={row.totalCompleted}
+                pending={row.totalPending}
+              />
+            </li>
+          ))}
+        </ul>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -358,5 +382,53 @@ export function CategoryAnalytics({
         </div>
       </section>
     </div>
+  );
+}
+
+function CountsCard({
+  avatar,
+  title,
+  subtitle,
+  counts,
+  completed,
+  pending,
+}: {
+  avatar?: React.ReactNode;
+  title: string;
+  subtitle?: string;
+  counts: Record<TaskPriority, number>;
+  completed: number;
+  pending: number;
+}) {
+  return (
+    <>
+      <div className="flex items-center gap-2.5">
+        {avatar}
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium text-slate-900">{title}</p>
+          {subtitle ? <p className="truncate text-[11px] text-slate-500">{subtitle}</p> : null}
+        </div>
+        <p className="shrink-0 text-right text-xs">
+          <span className="block font-semibold text-emerald-700">{completed} completed</span>
+          <span className={pending > 0 ? "text-amber-700" : "text-slate-500"}>
+            {pending} pending
+          </span>
+        </p>
+      </div>
+      <dl className="mt-2.5 grid grid-cols-4 gap-1.5 text-center">
+        {TASK_PRIORITIES.map((p) => (
+          <div key={p} className="flex flex-col rounded-lg border border-slate-200 bg-white py-1.5">
+            <dt className="text-[11px] text-slate-500">{p}</dt>
+            <dd
+              className={`text-sm font-semibold ${
+                counts[p] > 0 ? "text-slate-900" : "text-slate-400"
+              }`}
+            >
+              {counts[p]}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </>
   );
 }

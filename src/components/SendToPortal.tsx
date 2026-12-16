@@ -85,8 +85,12 @@ export function SendToPortal({
   const asking = step !== "idle" && !blockedReason;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2.5 px-5 sm:px-6 py-3 border-t border-slate-200 bg-slate-50 shrink-0">
-      <div className="min-w-0 flex-1 basis-56 text-xs sm:text-sm">
+    <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 sm:px-6 py-2.5 sm:py-3 border-t border-slate-200 bg-slate-50 shrink-0">
+      <div
+        className={`min-w-0 flex-1 basis-56 text-xs sm:text-sm ${
+          message || asking || blockedReason ? "" : "max-sm:hidden"
+        }`}
+      >
         {message ? (
           <p role={message.tone === "error" ? "alert" : "status"} className={tones[message.tone]}>
             {message.text}
@@ -103,7 +107,7 @@ export function SendToPortal({
           <p className="text-slate-600">Share a copy of this report with the Team Portal.</p>
         )}
       </div>
-      <div className="flex items-center gap-2 ml-auto">
+      <div className="flex items-center gap-2 sm:ml-auto max-sm:w-full">
         {asking ? (
           <button
             type="button"
@@ -126,7 +130,7 @@ export function SendToPortal({
             }
           }}
           // The Team Portal's own button colours.
-          className="inline-flex items-center gap-1.5 rounded-full bg-linear-135 from-[#ff1e38] to-[#ff6b1a] px-4.5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-[0_6px_16px_rgba(255,30,56,0.22)] hover:shadow-[0_8px_22px_rgba(255,30,56,0.3)] hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff1e38] disabled:opacity-50 disabled:shadow-none transition cursor-pointer disabled:cursor-default"
+          className="inline-flex items-center justify-center gap-1.5 max-sm:flex-1 rounded-full bg-linear-135 from-[#ff1e38] to-[#ff6b1a] px-4.5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-[0_6px_16px_rgba(255,30,56,0.22)] hover:shadow-[0_8px_22px_rgba(255,30,56,0.3)] hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff1e38] disabled:opacity-50 disabled:shadow-none transition cursor-pointer disabled:cursor-default"
         >
           <Send className="h-3.5 w-3.5" />
           <span>
