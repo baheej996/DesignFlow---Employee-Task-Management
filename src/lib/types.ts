@@ -272,6 +272,16 @@ export interface Team {
   created_at: string;
 }
 
+/** A new lead who has been sent a sign-up link but hasn't used it yet. */
+export interface LeadInvite {
+  id: string;
+  token: string;
+  email: string;
+  full_name: string;
+  team_id: string;
+  expires_at: string;
+}
+
 export type IntegrationMode =
   | "unconfigured"
   | "rest_api"

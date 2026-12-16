@@ -7,6 +7,7 @@ const UUID_REGEX =
 /**
  * Owner only: approves a lead into a team, moves them, or removes their access.
  * Body: { userId, isActive, teamId }; teamId is required when isActive is true.
+ * Or renames them: { userId, fullName }.
  */
 export async function PATCH(request: NextRequest) {
   const auth = await getAuthorizedManager();
@@ -40,13 +41,24 @@ export async function PATCH(request: NextRequest) {
       { status: 400 }
     );
   }
-  if (isActive && !UUID_REGEX.test(teamId)) {
+  const renaming = "fullName" in body;
+  const fullName = String(body.fullName ?? "").trim();
+  if (renaming && (!fullName || fullName.length > 120)) {
+    return NextResponse.json({ error: "Enter a name of up to 120 characters." }, { status: 400 });
+  }
+  if (!renaming && isActive && !UUID_REGEX.test(teamId)) {
     return NextResponse.json({ error: "Choose a team for this lead." }, { status: 400 });
   }
 
   const { data, error } = await auth.supabase
     .from("managers")
-    .update(isActive ? { is_active: true, team_id: teamId } : { is_active: false })
+    .update(
+      renaming
+        ? { full_name: fullName }
+        : isActive
+          ? { is_active: true, team_id: teamId }
+          : { is_active: false }
+    )
     .eq("user_id", userId)
     .select("user_id, email, full_name, is_active, team_id, is_owner, created_at")
     .single();
@@ -56,4 +68,27 @@ export async function PATCH(request: NextRequest) {
   }
 
   return NextResponse.json({ manager: data });
+}
+
+/** Owner only: deletes a lead's account for good. Their team's work stays. ?userId=... */
+export async function DELETE(request: NextRequest) {
+  const auth = await getAuthorizedManager();
+  if (!auth.authorized) {
+    return NextResponse.json(
+      { error: auth.reason === "unauthenticated" ? "Unauthorized" : "Forbidden" },
+      { status: auth.reason === "unauthenticated" ? 401 : 403 }
+    );
+  }
+
+  const userId = request.nextUrl.searchParams.get("userId") ?? "";
+  if (!UUID_REGEX.test(userId)) {
+    return NextResponse.json({ error: "Invalid user ID." }, { status: 400 });
+  }
+  // The database function checks that the caller is the owner, and refuses the owner's account.
+  const { error } = await auth.supabase.rpc("delete_lead", { p_user_id: userId });
+  if (error) {
+    const status = error.code === "42501" ? 403 : error.code === "P0002" ? 404 : 500;
+    return NextResponse.json({ error: error.message }, { status });
+  }
+  return NextResponse.json({ deleted: true });
 }

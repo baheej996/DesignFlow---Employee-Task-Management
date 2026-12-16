@@ -2,10 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { LeadInvites } from "./LeadInvites";
+import { ConfirmDialog } from "./ui/ConfirmDialog";
 import { ToastPopup, useToast } from "./ui/Toast";
 import { formatDate } from "@/lib/format-date";
-import type { ManagerProfile, Team } from "@/lib/types";
+import type { LeadInvite, ManagerProfile, Team } from "@/lib/types";
 
 const fieldClass =
   "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20";
@@ -16,10 +18,12 @@ const buttonClass =
 export function TeamsAdmin({
   initialTeams,
   initialManagers,
+  initialInvites,
   loadError,
 }: {
   initialTeams: Team[];
   initialManagers: ManagerProfile[];
+  initialInvites: LeadInvite[];
   loadError: string | null;
 }) {
   const router = useRouter();
@@ -32,6 +36,8 @@ export function TeamsAdmin({
   /** Team picked for each account before approving or moving them. */
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [confirmResetId, setConfirmResetId] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const [deleting, setDeleting] = useState<ManagerProfile | null>(null);
   const [busy, setBusy] = useState(false);
   const { toast, showToast, dismissToast } = useToast();
 
@@ -107,6 +113,31 @@ export function TeamsAdmin({
     if (data) {
       setManagers((prev) => prev.map((x) => (x.user_id === m.user_id ? data.manager : x)));
     }
+  }
+
+  async function renameLead() {
+    if (!renaming?.name.trim()) return;
+    const data = await send<{ manager: ManagerProfile }>(
+      "/api/managers",
+      "PATCH",
+      { userId: renaming.id, fullName: renaming.name },
+      "Name changed."
+    );
+    if (data) {
+      setManagers((prev) => prev.map((m) => (m.user_id === renaming.id ? data.manager : m)));
+      setRenaming(null);
+    }
+  }
+
+  async function deleteLead(m: ManagerProfile) {
+    const data = await send(
+      `/api/managers?userId=${m.user_id}`,
+      "DELETE",
+      null,
+      `${m.full_name || m.email} was deleted.`
+    );
+    if (data) setManagers((prev) => prev.filter((x) => x.user_id !== m.user_id));
+    setDeleting(null);
   }
 
   async function resetCode(team: Team) {
@@ -246,9 +277,11 @@ export function TeamsAdmin({
         <div className="border-b border-slate-200 px-5 py-4">
           <h2 className="text-base font-semibold text-slate-900">Team Leads</h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            New leads create an account on the login page, then wait here for your approval.
+            Add a lead, then send them their private link. They choose their own password and go
+            straight to their team.
           </p>
         </div>
+        <LeadInvites initialInvites={initialInvites} teams={teams} busy={busy} send={send} />
         <ul className="divide-y divide-slate-100">
           {managers.map((m) => {
             const teamId = picked[m.user_id] ?? m.team_id ?? "";
@@ -259,9 +292,39 @@ export function TeamsAdmin({
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium text-slate-900">
-                      {m.full_name || m.email}
-                    </span>
+                    {renaming?.id === m.user_id ? (
+                      <>
+                        <input
+                          aria-label={`New name for ${m.full_name || m.email}`}
+                          autoFocus
+                          value={renaming.name}
+                          maxLength={120}
+                          onChange={(e) => setRenaming({ id: m.user_id, name: e.target.value })}
+                          className={fieldClass}
+                        />
+                        <button type="button" disabled={busy} onClick={renameLead} className={buttonClass}>
+                          Save
+                        </button>
+                        <button type="button" onClick={() => setRenaming(null)} className={buttonClass}>
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <span className="text-sm font-medium text-slate-900 break-words">
+                        {m.full_name || m.email}
+                      </span>
+                    )}
+                    {!m.is_owner && renaming?.id !== m.user_id ? (
+                      <button
+                        type="button"
+                        onClick={() => setRenaming({ id: m.user_id, name: m.full_name ?? "" })}
+                        aria-label={`Edit name of ${m.full_name || m.email}`}
+                        title="Edit name"
+                        className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                    ) : null}
                     <span
                       className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${
                         m.is_owner
@@ -319,6 +382,15 @@ export function TeamsAdmin({
                         Remove access
                       </button>
                     ) : null}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setDeleting(m)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Delete
+                    </button>
                   </div>
                 )}
               </li>
@@ -326,6 +398,25 @@ export function TeamsAdmin({
           })}
         </ul>
       </section>
+
+      {deleting ? (
+        <ConfirmDialog
+          title={`Delete ${deleting.full_name || deleting.email}?`}
+          confirmLabel="Yes, delete"
+          busy={busy}
+          onConfirm={() => deleteLead(deleting)}
+          onCancel={() => setDeleting(null)}
+        >
+          <p className="break-words">
+            This deletes the account of {deleting.email} and their saved ERP login. They won&apos;t
+            be able to sign in, and this can&apos;t be undone.
+          </p>
+          <p>
+            Their team keeps all its members, tasks and reviews. To block someone for a while, use
+            &quot;Remove access&quot; instead.
+          </p>
+        </ConfirmDialog>
+      ) : null}
     </div>
   );
 }
