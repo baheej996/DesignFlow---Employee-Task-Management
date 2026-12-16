@@ -518,35 +518,40 @@ export function TasksDashboard({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-auto">
+        {/* One row on phones: short labels, then icon-only Export and Add. */}
+        <div className="flex items-center gap-2 sm:flex-wrap sm:gap-2.5 sm:self-start lg:self-auto">
           <PageButton
             href="/erp-requests"
             icon={ClipboardCheck}
             label="ERP Requests"
+            shortLabel="ERP"
             count={erpRequests.length}
           />
           <PageButton
             href="/unassigned"
             icon={Inbox}
             label="Unassigned Tasks"
+            shortLabel="Unassigned"
             count={unassignedTasks.length}
           />
           <button
             type="button"
             onClick={() => setIsExportModalOpen(true)}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-colors cursor-pointer"
+            aria-label="Export PDF"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white sm:h-auto sm:w-auto sm:px-3.5 sm:py-2 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-colors cursor-pointer"
           >
             <FileDown className="h-4 w-4 text-slate-500" />
-            <span>Export PDF</span>
+            <span className="hidden sm:inline">Export PDF</span>
           </button>
 
           <button
             type="button"
             onClick={() => setIsAddModalOpen(true)}
-            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition-colors cursor-pointer"
+            aria-label="Add New Task"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-indigo-600 sm:h-auto sm:w-auto sm:px-4 sm:py-2 text-sm font-medium text-white shadow-xs hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition-colors cursor-pointer"
           >
-            <Plus className="h-4 w-4" />
-            <span>Add New Task</span>
+            <Plus className="h-5 w-5 sm:h-4 sm:w-4" />
+            <span className="hidden sm:inline">Add New Task</span>
           </button>
         </div>
       </div>
@@ -1397,20 +1402,25 @@ function PageButton({
   href,
   icon: Icon,
   label,
+  shortLabel,
   count,
 }: {
   href: string;
   icon: typeof Inbox;
   label: string;
+  /** Used on phones. */
+  shortLabel: string;
   count: number;
 }) {
   return (
     <Link
       href={href}
-      className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-colors"
+      aria-label={count > 0 ? `${label}: ${count}` : label}
+      className="inline-flex h-11 min-w-0 flex-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-2 sm:h-auto sm:flex-none sm:gap-2 sm:px-3.5 sm:py-2 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-colors"
     >
-      <Icon className="h-4 w-4 text-slate-500" />
-      <span>{label}</span>
+      <Icon className="h-4 w-4 shrink-0 text-slate-500 max-[359px]:hidden" />
+      <span className="sm:hidden">{shortLabel}</span>
+      <span className="hidden sm:inline">{label}</span>
       {count > 0 ? (
         <span className="inline-flex min-w-5 justify-center rounded-full bg-amber-100 px-1.5 text-xs font-semibold text-amber-800">
           {count}
