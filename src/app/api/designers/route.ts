@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
   }
 
   const name = String(body.name ?? "").trim();
-  const role = String(body.role ?? "Designer").trim() || "Designer";
+  const role = String(body.role ?? "Team Member").trim() || "Team Member";
   const email = body.email ? String(body.email).trim() : null;
   const colorToken = COLOR_TOKENS.includes(body.colorToken as ColorToken)
     ? (body.colorToken as ColorToken)
@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
 
   if (!name) {
     return NextResponse.json(
-      { error: "Designer name is required." },
+      { error: "Team member name is required." },
       { status: 400 }
     );
   }

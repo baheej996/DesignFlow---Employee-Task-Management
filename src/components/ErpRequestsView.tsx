@@ -16,7 +16,7 @@ export function ErpRequestsView({
   const { toast, showToast, dismissToast } = useToast();
 
   function handleApproved(task: TaskItem, warning: string | null) {
-    const designerName = task.designer?.name ?? "the designer";
+    const designerName = task.designer?.name ?? "the team member";
     if (task.external_sync_status === "synced") {
       showToast({
         tone: warning ? "warning" : "success",
@@ -38,7 +38,7 @@ export function ErpRequestsView({
     <div className="space-y-6">
       <PageHeader
         title="ERP Requests"
-        description="Tasks designers requested on the ERP, waiting for your approval."
+        description="Tasks team members requested on the ERP, waiting for your approval."
         error={loadError}
       />
       <ToastPopup toast={toast} onDismiss={dismissToast} />

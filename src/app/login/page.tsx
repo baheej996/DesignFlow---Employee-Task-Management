@@ -32,7 +32,7 @@ export default function LoginPage() {
               DesignFlow
             </h1>
             <p className="text-xs text-slate-500 mt-1">
-              Design Team Task Management
+              Team Task Management
             </p>
           </div>
         </div>
@@ -169,8 +169,8 @@ export default function LoginPage() {
 
           <p className="mt-5 text-xs text-slate-500 leading-relaxed text-center">
             {mode === "signup"
-              ? "Designers: sign up with the email your manager saved on your profile to see your tasks. Manager accounts need approval from an active Manager."
-              : "Protected internal workspace for managers and designers."}
+              ? "Team members: sign up with the email your manager saved on your profile to see your tasks. Team lead accounts need approval from the owner."
+              : "Protected internal workspace for team leads and their teams."}
           </p>
         </div>
       </div>

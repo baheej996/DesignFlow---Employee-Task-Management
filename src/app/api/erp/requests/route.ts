@@ -20,8 +20,8 @@ export async function GET() {
       { status: auth.reason === "unauthenticated" ? 401 : 403 }
     );
   }
-  if (!isErpConfigured()) {
-    return NextResponse.json({ error: "ERP login is not set up yet." }, { status: 503 });
+  if (!isErpConfigured(auth.manager)) {
+    return NextResponse.json({ error: "ERP login is not set up for your team yet." }, { status: 503 });
   }
 
   try {

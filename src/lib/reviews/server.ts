@@ -60,7 +60,7 @@ export async function loadPerformanceSettings(
   const { data, error } = await supabase
     .from("performance_settings")
     .select("*")
-    .eq("id", "default")
+    // Row level security returns only the signed-in lead's team.
     .maybeSingle();
 
   if (error) {

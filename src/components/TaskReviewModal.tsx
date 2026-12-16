@@ -375,7 +375,7 @@ export function TaskReviewModal({
     }
   }
 
-  const designerName = task.designer?.name ?? "Unknown Designer";
+  const designerName = task.designer?.name ?? "Unknown Member";
   const canSubmit =
     summary.status === "not_submitted" ||
     summary.status === "revision_required" ||
@@ -565,10 +565,10 @@ export function TaskReviewModal({
                     </p>
                     <p className="text-xs text-slate-500 mt-0.5">
                       {summary.status === "revision_required"
-                        ? "Log the designer's revised work. Earlier rounds stay in the history unchanged."
+                        ? "Log the team member's revised work. Earlier rounds stay in the history unchanged."
                         : summary.status === "reopened"
-                        ? "This task was reopened. Log the designer's new submission to review it again."
-                        : "Log when the designer submitted the work for review."}
+                        ? "This task was reopened. Log the team member's new submission to review it again."
+                        : "Log when the team member submitted the work for review."}
                     </p>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-[220px_1fr] gap-3">
@@ -602,7 +602,7 @@ export function TaskReviewModal({
                         type="text"
                         value={submissionNotes}
                         onChange={(e) => setSubmissionNotes(e.target.value)}
-                        placeholder="e.g. File link, version, or designer's note"
+                        placeholder="e.g. File link, version, or team member's note"
                         className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                       />
                     </div>
@@ -650,7 +650,7 @@ export function TaskReviewModal({
                       rows={3}
                       value={feedback}
                       onChange={(e) => setFeedback(e.target.value)}
-                      placeholder="Comments for the designer, or what needs to change..."
+                      placeholder="Comments for the team member, or what needs to change..."
                       className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                     />
                   </div>

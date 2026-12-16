@@ -6,7 +6,8 @@ import { PageLoadingSkeleton } from "@/components/PageLoadingSkeleton";
 import { PendingApprovalView } from "@/components/PendingApprovalView";
 import { TeamManager } from "@/components/TeamManager";
 import { getAuthorizedManager } from "@/lib/auth/require-manager";
-import type { Designer, ManagerProfile } from "@/lib/types";
+import { getPageLockState } from "@/lib/page-lock";
+import type { Designer } from "@/lib/types";
 
 export default function TeamPage() {
   return (
@@ -35,27 +36,25 @@ async function TeamContent() {
     );
   }
 
-  const [designersRes, managersRes] = await Promise.all([
+  const [designersRes, lockState] = await Promise.all([
     auth.supabase
       .from("designers")
       .select("*")
       .order("is_active", { ascending: false })
       .order("name", { ascending: true }),
-    auth.supabase
-      .from("managers")
-      .select("user_id, email, full_name, is_active, created_at")
-      .order("created_at", { ascending: true }),
+    getPageLockState(auth.supabase, undefined),
   ]);
 
   return (
     <AppShell
       managerName={auth.manager.full_name || "Manager"}
       managerEmail={auth.manager.email || auth.email}
+      teamName={auth.teamName}
+      isOwner={auth.manager.is_owner}
     >
       <TeamManager
         initialDesigners={(designersRes.data ?? []) as Designer[]}
-        initialManagers={(managersRes.data ?? []) as ManagerProfile[]}
-        currentManagerId={auth.userId}
+        hasPageCode={lockState !== "none"}
       />
     </AppShell>
   );

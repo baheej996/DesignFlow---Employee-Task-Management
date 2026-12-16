@@ -150,8 +150,8 @@ export function prepareDailyWorkReportData(
   const completedTasks = tasksInScope
     .filter((t) => t.is_completed)
     .sort((a, b) => {
-      const nameA = (a.designer?.name ?? "Unknown Designer").toLowerCase();
-      const nameB = (b.designer?.name ?? "Unknown Designer").toLowerCase();
+      const nameA = (a.designer?.name ?? "Unknown Member").toLowerCase();
+      const nameB = (b.designer?.name ?? "Unknown Member").toLowerCase();
       if (nameA !== nameB) return nameA.localeCompare(nameB);
       if (a.assigned_date !== b.assigned_date) {
         return a.assigned_date.localeCompare(b.assigned_date);
@@ -164,7 +164,7 @@ export function prepareDailyWorkReportData(
 
   for (const task of completedTasks) {
     const designerName =
-      task.designer?.name ?? (task.designer_id ? "Unknown Designer" : "Unassigned");
+      task.designer?.name ?? (task.designer_id ? "Unknown Member" : "Unassigned");
     const key = task.designer_id || designerName.toLowerCase();
     let group = groupMap.get(key);
     if (!group) {
@@ -183,7 +183,7 @@ export function prepareDailyWorkReportData(
   const designerName = designerId
     ? options.designerName ??
       tasksInScope.find((t) => t.designer?.name)?.designer?.name ??
-      "Unknown Designer"
+      "Unknown Member"
     : null;
 
   return {
@@ -263,7 +263,7 @@ async function buildDailyWorkReportPdf(params: {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(10.5);
     doc.setTextColor(51, 65, 85);
-    doc.text(`Designer: ${data.designerName}`, pageWidth / 2, y, {
+    doc.text(`Team Member: ${data.designerName}`, pageWidth / 2, y, {
       align: "center",
     });
   }
@@ -284,7 +284,7 @@ async function buildDailyWorkReportPdf(params: {
     `Items Delivered: ${data.totalItems}`,
   ];
   if (!data.designerName) {
-    summaryParts.push(`Designers: ${data.designerGroups.length}`);
+    summaryParts.push(`Team Members: ${data.designerGroups.length}`);
   }
 
   y += 20;
@@ -376,8 +376,8 @@ async function buildDailyWorkReportPdf(params: {
   }
 
   const head = showDate
-    ? [["#", "Designer", "Date", "Completed Task", "Category"]]
-    : [["#", "Designer", "Completed Task", "Category"]];
+    ? [["#", "Team Member", "Date", "Completed Task", "Category"]]
+    : [["#", "Team Member", "Completed Task", "Category"]];
   const columnStyles: Record<string, Partial<Styles>> = showDate
     ? {
         0: { cellWidth: 28, halign: "center" as const },

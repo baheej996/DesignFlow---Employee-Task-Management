@@ -81,8 +81,8 @@ export function CategoryAnalytics({
       if (!row) {
         row = {
           designerId: task.designer_id,
-          name: task.designer?.name ?? "Unknown Designer",
-          role: task.designer?.role ?? "Designer",
+          name: task.designer?.name ?? "Unknown Member",
+          role: task.designer?.role ?? "Team Member",
           colorToken: task.designer?.color_token ?? "indigo",
           counts: { Major: 0, Complex: 0, Standard: 0, Routine: 0 },
           totalCompleted: 0,
@@ -153,10 +153,10 @@ export function CategoryAnalytics({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
-            Category &amp; Designer Reports
+            Category &amp; Team Reports
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Track completed tasks per designer across categories.
+            Track completed tasks per team member across categories.
           </p>
         </div>
 
@@ -244,7 +244,7 @@ export function CategoryAnalytics({
             <CheckCircle2 className="h-4.5 w-4.5 text-emerald-600" />
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                Completed Tasks by Designer &amp; Category
+                Completed Tasks by Team Member &amp; Category
               </h2>
               <p className="text-xs text-slate-500">
                 Completed tasks per category for the selected date range.
@@ -264,7 +264,7 @@ export function CategoryAnalytics({
           <table className="w-full text-left border-collapse text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                <th className="py-3 pl-5 pr-3">Designer</th>
+                <th className="py-3 pl-5 pr-3">Team Member</th>
                 {TASK_PRIORITIES.map((p) => (
                   <th key={p} className="py-3 px-3 text-center">
                     <PriorityBadge priority={p} />
@@ -339,7 +339,7 @@ export function CategoryAnalytics({
               {/* Totals Row */}
               <tr className="border-t-2 border-slate-200 bg-slate-50/90 font-semibold text-xs">
                 <td className="py-3 pl-5 pr-3 text-slate-700">
-                  Team Total ({designerMatrix.length} designers)
+                  Team Total ({designerMatrix.length} team members)
                 </td>
                 {TASK_PRIORITIES.map((p) => (
                   <td key={p} className="py-3 px-3 text-center text-slate-900">

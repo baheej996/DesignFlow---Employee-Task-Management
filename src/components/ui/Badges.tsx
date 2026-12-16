@@ -171,7 +171,7 @@ export function ErpStatusBadge({
   if (!task.designer_id) {
     return (
       <span
-        title="Will be added to the company ERP once a designer is assigned"
+        title="Will be added to the company ERP once a team member is assigned"
         className={`${base} border-slate-200 bg-slate-50 text-slate-500`}
       >
         ERP: after assigning

@@ -3,6 +3,7 @@ import { getAuthorizedManager } from "@/lib/auth/require-manager";
 import {
   ErpError,
   getErpTaskRequest,
+  isErpConfigured,
   requireMyPendingRequest,
 } from "@/lib/integrations/vandmark/erp-client";
 import { isErpRequestId, requestDbError } from "@/lib/integrations/vandmark/requests";
@@ -41,6 +42,9 @@ export async function POST(
   if (!auth.authorized) {
     return auth.reason === "unauthenticated" ? fail("Unauthorized", 401) : fail("Forbidden", 403);
   }
+  if (!isErpConfigured(auth.manager)) {
+    return fail("ERP login is not set up for your team yet.", 503);
+  }
   const { id } = await context.params;
   if (!isErpRequestId(id)) return fail("Invalid request ID.", 400);
 
@@ -60,7 +64,7 @@ export async function POST(
   const dueTime = rawDueTime ? parseTimeString(rawDueTime) : null;
 
   if (!isDateString(assignedDate)) return fail("Invalid assignment date.", 400);
-  if (!UUID_REGEX.test(designerId)) return fail("Please select a designer.", 400);
+  if (!UUID_REGEX.test(designerId)) return fail("Please select a team member.", 400);
   if (!isWorkSource(workSource)) return fail("Choose In-house or Outsource.", 400);
   if (!TASK_PRIORITIES.includes(priority)) return fail("Choose a work category.", 400);
   if (dueDate && !isDateString(dueDate)) return fail("Please select a valid due date.", 400);
@@ -74,7 +78,7 @@ export async function POST(
     .eq("id", designerId)
     .maybeSingle();
   if (designerError) return fail(designerError.message, 500);
-  if (!designer?.is_active) return fail("Please select an active designer.", 400);
+  if (!designer?.is_active) return fail("Please select an active team member.", 400);
   if (!designer.erp_employee_id) {
     return fail(`Link ${designer.name} to an ERP employee on the Team page first.`, 400);
   }
@@ -114,7 +118,7 @@ export async function POST(
     return fail(insertError ? requestDbError(insertError) : "Failed to save the task.", 500);
   }
 
-  const outcome = await syncTaskToErp(auth.supabase, inserted.id);
+  const outcome = await syncTaskToErp(auth.supabase, inserted.id, auth.manager);
 
   // Confirm the ERP really closed the request, rather than assuming it did.
   let warning: string | null = null;

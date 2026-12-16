@@ -182,7 +182,7 @@ export function EditTaskModal({
                 htmlFor="edit-designer"
                 className="block text-xs font-medium text-slate-700 mb-1.5"
               >
-                Assigned Designer
+                Assigned Team Member
               </label>
               <select
                 id="edit-designer"
@@ -404,7 +404,7 @@ export function EditTaskModal({
                   ? "Already added to the ERP. Changes saved here stay in DesignFlow and don't update the ERP."
                   : designerId
                     ? "The task is created on erp.vandmark.com when you save."
-                    : "It will be created on erp.vandmark.com once a designer is assigned."}
+                    : "It will be created on erp.vandmark.com once a team member is assigned."}
               </span>
             </span>
           </label>

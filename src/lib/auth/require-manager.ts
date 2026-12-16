@@ -10,6 +10,7 @@ export type ManagerAuthResult =
       userId: string;
       email: string;
       manager: ManagerProfile;
+      teamName: string;
       supabase: ServerSupabase;
     }
   | {
@@ -70,7 +71,7 @@ export async function getAuthorizedManager(): Promise<ManagerAuthResult> {
 
   const { data: manager, error: managerError } = await supabase
     .from("managers")
-    .select("user_id, email, full_name, is_active, created_at")
+    .select("user_id, email, full_name, is_active, team_id, is_owner, created_at, team:teams ( name )")
     .eq("user_id", userId)
     .maybeSingle();
 
@@ -97,7 +98,7 @@ export async function getAuthorizedManager(): Promise<ManagerAuthResult> {
     };
   }
 
-  if (!manager.is_active) {
+  if (!manager.is_active || !manager.team_id) {
     return {
       authorized: false,
       reason: "pending_approval",
@@ -106,11 +107,13 @@ export async function getAuthorizedManager(): Promise<ManagerAuthResult> {
     };
   }
 
+  const { team, ...profile } = manager;
   return {
     authorized: true,
     userId,
     email,
-    manager: manager as ManagerProfile,
+    manager: profile as ManagerProfile,
+    teamName: (team as unknown as { name: string } | null)?.name ?? "My Team",
     supabase,
   };
 }

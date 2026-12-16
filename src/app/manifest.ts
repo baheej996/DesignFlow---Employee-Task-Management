@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "DesignFlow — Employee Task Management",
     short_name: "DesignFlow",
     description:
-      "Design team task management dashboard with daily work reports and modular company website sync.",
+      "Team task management dashboard with daily work reports and modular company website sync.",
     start_url: "/",
     scope: "/",
     display: "standalone",

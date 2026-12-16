@@ -51,7 +51,7 @@ async function HomeContent() {
       ]);
 
       if (tasksRes.error) {
-        console.error("Failed to load designer tasks:", tasksRes.error);
+        console.error("Failed to load team member tasks:", tasksRes.error);
       }
 
       return (
@@ -107,9 +107,12 @@ async function HomeContent() {
     <AppShell
       managerName={auth.manager.full_name || "Manager"}
       managerEmail={auth.manager.email || auth.email}
+      teamName={auth.teamName}
+      isOwner={auth.manager.is_owner}
       wide
     >
       <TasksDashboard
+        teamName={auth.teamName}
         initialTasks={[...tasksRes.tasks, ...unassignedRes.tasks]}
         initialDesigners={designers}
         initialLoadError={loadError}

@@ -19,7 +19,7 @@ export async function PATCH(
 
   const { id } = await context.params;
   if (!UUID_REGEX.test(id)) {
-    return NextResponse.json({ error: "Invalid designer ID." }, { status: 400 });
+    return NextResponse.json({ error: "Invalid team member ID." }, { status: 400 });
   }
 
   let body: Record<string, unknown>;
@@ -35,7 +35,7 @@ export async function PATCH(
     const name = String(body.name ?? "").trim();
     if (!name) {
       return NextResponse.json(
-        { error: "Designer name cannot be empty." },
+        { error: "Team member name cannot be empty." },
         { status: 400 }
       );
     }
@@ -43,7 +43,7 @@ export async function PATCH(
   }
 
   if ("role" in body) {
-    updates.role = String(body.role ?? "Designer").trim() || "Designer";
+    updates.role = String(body.role ?? "Team Member").trim() || "Team Member";
   }
 
   if ("email" in body) {
@@ -105,18 +105,18 @@ export async function DELETE(
 
   const { id } = await context.params;
   if (!UUID_REGEX.test(id)) {
-    return NextResponse.json({ error: "Invalid designer ID." }, { status: 400 });
+    return NextResponse.json({ error: "Invalid team member ID." }, { status: 400 });
   }
 
   const { error } = await auth.supabase.from("designers").delete().eq("id", id);
 
   if (error) {
     // Foreign key restrict when tasks still reference this designer
-    if (error.code === "23503") {
+    if (error.code === "23503" || error.code === "23001") {
       return NextResponse.json(
         {
           error:
-            "This designer has assigned tasks. Reassign their tasks first or deactivate them instead of deleting.",
+            "This team member has assigned tasks. Reassign their tasks first or deactivate them instead of deleting.",
         },
         { status: 409 }
       );

@@ -120,7 +120,7 @@ export function ErpLinksSection({
               Company ERP Links
             </h2>
             <p className="text-xs text-slate-500">
-              Who each designer is assigned as when a task is also added to
+              Who each team member is assigned as when a task is also added to
               erp.vandmark.com.
             </p>
           </div>
@@ -169,7 +169,7 @@ export function ErpLinksSection({
       <div className="divide-y divide-slate-100 mt-2">
         {activeDesigners.length === 0 ? (
           <div className="p-6 text-center text-sm text-slate-500">
-            No active designers.
+            No active team members.
           </div>
         ) : (
           activeDesigners.map((d) => {

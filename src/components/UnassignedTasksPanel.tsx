@@ -90,7 +90,7 @@ export function UnassignedTasksPanel({
         <div className="px-4 py-8 text-center">
           <p className="text-sm font-medium text-slate-700">All caught up</p>
           <p className="text-xs text-slate-500 mt-1">
-            Tasks added without a designer will appear here.
+            Tasks added without a team member will appear here.
           </p>
         </div>
       ) : (
@@ -172,7 +172,7 @@ export function UnassignedTasksPanel({
 
                 <div className="flex items-center gap-1.5">
                   <select
-                    aria-label={`Designer for "${getTaskText(task)}"`}
+                    aria-label={`Team Member for "${getTaskText(task)}"`}
                     value={selected}
                     disabled={isBusy || activeDesigners.length === 0}
                     onChange={(e) =>
@@ -185,8 +185,8 @@ export function UnassignedTasksPanel({
                   >
                     <option value="">
                       {activeDesigners.length === 0
-                        ? "No active designers"
-                        : "Choose designer…"}
+                        ? "No active team members"
+                        : "Choose team member…"}
                     </option>
                     {activeDesigners.map((d) => (
                       <option key={d.id} value={d.id}>

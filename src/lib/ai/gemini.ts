@@ -25,10 +25,10 @@ export class GeminiError extends Error {
   }
 }
 
-const PROMPT = `You are helping a design team log their work.
-Look at the attached design work and write a short work description for the task log.
-Say what the item is (for example poster, social media post, flyer, banner, logo, brochure page, packaging), its subject or purpose, and any clearly visible key text such as a brand, offer or event name.
-Write 1 to 2 plain sentences, at most 40 words, in English. No title, no quotes, no markdown, no bullet points, and do not start with "This image" or "The design".`;
+const PROMPT = `You are helping a creative team (design, motion graphics, video, writing or similar) log their work.
+Look at the attached work and write a short work description for the task log.
+Say what the item is (for example poster, social media post, banner, logo, packaging, video frame, storyboard, script, article), its subject or purpose, and any clearly visible key text such as a brand, offer or event name.
+Write 1 to 2 plain sentences, at most 40 words, in English. No title, no quotes, no markdown, no bullet points, and do not start with "This image" or "This document".`;
 
 interface GeminiResponse {
   candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];

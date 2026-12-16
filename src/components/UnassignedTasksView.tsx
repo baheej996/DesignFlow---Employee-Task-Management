@@ -72,7 +72,7 @@ export function UnassignedTasksView({
     showToast({
       tone: erpNote?.problem ? "warning" : "success",
       title: "Task Assigned",
-      detail: `Assigned to ${task.designer?.name ?? "the designer"}.${
+      detail: `Assigned to ${task.designer?.name ?? "the team member"}.${
         erpNote ? ` ${erpNote.text}` : ""
       }`,
     });
@@ -132,7 +132,7 @@ export function UnassignedTasksView({
     <div className="space-y-6">
       <PageHeader
         title="Unassigned Tasks"
-        description="Tasks waiting for a designer. Choose one to assign each task."
+        description="Tasks waiting for a team member. Choose one to assign each task."
         error={loadError}
       />
       <ToastPopup toast={toast} onDismiss={dismissToast} />
@@ -165,7 +165,7 @@ export function UnassignedTasksView({
               title: created.length === 1 ? "Task Added" : `${created.length} Tasks Added`,
               detail: `${
                 assigned === 0
-                  ? "Waiting for a designer."
+                  ? "Waiting for a team member."
                   : `${assigned} already assigned; see the dashboard.`
               }${erpNote ? ` ${erpNote.text}` : ""}`,
             });

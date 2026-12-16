@@ -259,6 +259,16 @@ export interface ManagerProfile {
   email: string;
   full_name: string | null;
   is_active: boolean;
+  /** Team this lead manages; null until the owner approves them (migration 0014). */
+  team_id: string | null;
+  /** The one account that creates teams and approves leads. */
+  is_owner: boolean;
+  created_at: string;
+}
+
+export interface Team {
+  id: string;
+  name: string;
   created_at: string;
 }
 

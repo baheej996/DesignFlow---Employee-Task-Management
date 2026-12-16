@@ -50,6 +50,7 @@ import {
 } from "@/lib/types";
 
 interface TasksDashboardProps {
+  teamName: string;
   initialTasks: TaskItem[];
   initialDesigners: Designer[];
   initialLoadError?: string | null;
@@ -66,6 +67,7 @@ function previousDay(dateStr: string) {
 }
 
 export function TasksDashboard({
+  teamName,
   initialTasks,
   initialDesigners,
   initialLoadError = null,
@@ -302,7 +304,7 @@ export function TasksDashboard({
       detail: `Assigned to ${
         designerNames.length <= 3
           ? designerNames.join(", ")
-          : `${designerNames.length} designers`
+          : `${designerNames.length} team members`
       }.${erpNote ? ` ${erpNote.text}` : ""}`,
     });
   }
@@ -400,14 +402,14 @@ export function TasksDashboard({
       };
 
       if (!response.ok || !data.task) {
-        throw new Error(data.error || "Failed to reassign designer.");
+        throw new Error(data.error || "Failed to reassign team member.");
       }
 
       setTasks((prev) =>
         prev.map((t) => (t.id === task.id ? data.task! : t))
       );
       router.refresh();
-      const designerName = data.task.designer?.name ?? "selected designer";
+      const designerName = data.task.designer?.name ?? "selected team member";
       const erpNote =
         wasUnassigned && data.task.designer_id ? describeErpResults([data.task]) : null;
       if (erpNote) {
@@ -433,7 +435,7 @@ export function TasksDashboard({
               }
             : {
                 tone: "success",
-                title: "Designer Updated",
+                title: "Team Member Updated",
                 detail: `Reassigned to ${designerName} (dashboard only).`,
               }
       );
@@ -485,10 +487,10 @@ export function TasksDashboard({
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
-            Design Team Tasks
+            {teamName} Tasks
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Assign daily work, track completion, and manage design reviews.
+            Assign daily work, track completion, and manage reviews.
           </p>
         </div>
 
@@ -662,7 +664,7 @@ export function TasksDashboard({
                     setSearchQuery(e.target.value);
                     setCurrentPage(1);
                   }}
-                  placeholder="Search work or designer..."
+                  placeholder="Search work or name..."
                   className="w-full sm:w-52 rounded-lg border border-slate-300 bg-white pl-8 sm:pl-9 pr-2.5 py-1.5 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 />
               </div>
@@ -695,7 +697,7 @@ export function TasksDashboard({
             </div>
 
             <select
-              aria-label="Filter by designer"
+              aria-label="Filter by team member"
               value={designerFilter}
               onChange={(e) => {
                 setDesignerFilter(e.target.value);
@@ -703,7 +705,7 @@ export function TasksDashboard({
               }}
               className="w-full sm:w-auto rounded-lg border border-slate-300 bg-white px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm text-slate-700 focus:border-indigo-500 focus:outline-none truncate"
             >
-              <option value="all">All Designers</option>
+              <option value="all">All Team Members</option>
               {designers.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}
@@ -782,7 +784,7 @@ export function TasksDashboard({
                   <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                     <th className="py-3 pl-5 pr-3 w-12">Done</th>
                     <th className="py-3 px-3 w-32">Date</th>
-                    <th className="py-3 px-3 w-52">Designer</th>
+                    <th className="py-3 px-3 w-52">Team Member</th>
                     <th className="py-3 px-3">Work Description</th>
                     <th className="py-3 px-3 w-32">Category</th>
                     <th className="py-3 pl-3 pr-5 text-right w-32">Actions</th>
@@ -793,7 +795,7 @@ export function TasksDashboard({
                     const isBusy = Boolean(busyTaskIds[task.id]);
                     const isDeleting = confirmDeleteId === task.id;
                     const designerName =
-                      task.designer?.name ?? "Unknown Designer";
+                      task.designer?.name ?? "Unknown Member";
 
                     return (
                       <tr
@@ -828,7 +830,7 @@ export function TasksDashboard({
                               color={task.designer?.color_token ?? "indigo"}
                             />
                             <select
-                              aria-label={`Change designer for task`}
+                              aria-label={"Change team member for task"}
                               value={task.designer_id ?? ""}
                               disabled={isBusy}
                               onChange={(e) =>
@@ -968,7 +970,7 @@ export function TasksDashboard({
               {paginatedTasks.map((task) => {
                 const isBusy = Boolean(busyTaskIds[task.id]);
                 const isDeleting = confirmDeleteId === task.id;
-                const designerName = task.designer?.name ?? "Unknown Designer";
+                const designerName = task.designer?.name ?? "Unknown Member";
 
                 return (
                   <div
@@ -1017,7 +1019,7 @@ export function TasksDashboard({
                           color={task.designer?.color_token ?? "indigo"}
                         />
                         <select
-                          aria-label="Reassign designer"
+                          aria-label="Reassign team member"
                           value={task.designer_id ?? ""}
                           disabled={isBusy}
                           onChange={(e) =>

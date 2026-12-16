@@ -48,7 +48,7 @@ export async function GET(request: NextRequest) {
     );
   }
   if (designerId && !UUID_REGEX.test(designerId)) {
-    return NextResponse.json({ error: "Invalid designerId." }, { status: 400 });
+    return NextResponse.json({ error: "Invalid team member ID." }, { status: 400 });
   }
 
   const { tasks, error } = await loadTasks(auth.supabase, {
@@ -105,7 +105,7 @@ function parseTaskInput(
   }
   // An empty or missing designer saves the task as unassigned.
   if (designerId && !UUID_REGEX.test(designerId)) {
-    return { error: "Please select a valid designer." };
+    return { error: "Please select a valid team member." };
   }
   if (title.length > MAX_TITLE_LENGTH) {
     return { error: `Work title must be at most ${MAX_TITLE_LENGTH} characters.` };
@@ -277,7 +277,7 @@ export async function POST(request: NextRequest) {
   const toSync = insertedTasks.filter((t) => t.sync_to_erp && t.designer_id);
   if (toSync.length > 0) {
     for (const task of toSync) {
-      await syncTaskToErp(auth.supabase, task.id);
+      await syncTaskToErp(auth.supabase, task.id, auth.manager);
     }
     const { data: refreshed } = await auth.supabase
       .from("tasks")

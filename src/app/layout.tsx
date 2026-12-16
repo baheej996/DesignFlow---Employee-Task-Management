@@ -23,7 +23,7 @@ export const metadata: Metadata = {
   applicationName: "DesignFlow",
   title: "DesignFlow — Employee Task Management System",
   description:
-    "Clean, modern design team task management dashboard with review workflows and performance reports.",
+    "Clean, modern team task management dashboard with review workflows and performance reports.",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,

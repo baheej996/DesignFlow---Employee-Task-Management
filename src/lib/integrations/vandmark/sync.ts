@@ -109,7 +109,8 @@ async function log(
 /** Sends one task to the ERP if it is marked for it and not yet sent. */
 export async function syncTaskToErp(
   supabase: SupabaseClient,
-  taskId: string
+  taskId: string,
+  manager: { is_owner: boolean }
 ): Promise<ErpSyncOutcome> {
   const { data, error } = await supabase
     .from("tasks")
@@ -128,7 +129,7 @@ export async function syncTaskToErp(
   if (task.external_sync_status === "synced") return { status: "already_synced" };
 
   if (!task.designer_id || !task.designer) {
-    const reason = "Waiting for a designer to be assigned.";
+    const reason = "Waiting for a team member to be assigned.";
     await setStatus(supabase, task.id, "pending", reason);
     return { status: "waiting", reason };
   }
@@ -137,8 +138,8 @@ export async function syncTaskToErp(
     await setStatus(supabase, task.id, "not_configured", reason);
     return { status: "waiting", reason };
   }
-  if (!isErpConfigured()) {
-    const reason = "ERP login is not set up yet.";
+  if (!isErpConfigured(manager)) {
+    const reason = "ERP login is not set up for your team yet.";
     await setStatus(supabase, task.id, "not_configured", reason);
     return { status: "waiting", reason };
   }

@@ -39,6 +39,8 @@ async function PerformanceSettingsContent() {
     <AppShell
       managerName={auth.manager.full_name || "Manager"}
       managerEmail={auth.manager.email || auth.email}
+      teamName={auth.teamName}
+      isOwner={auth.manager.is_owner}
     >
       <PerformanceSettingsForm initialSettings={settings} loadError={error} />
     </AppShell>

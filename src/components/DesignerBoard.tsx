@@ -129,8 +129,8 @@ export function DesignerBoard({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <PageHeader
-          title="Designer Board"
-          description={`Each designer's assigned tasks, soonest deadline first.${
+          title="Team Board"
+          description={`Each team member's assigned tasks, soonest deadline first.${
             status === "pending" ? "" : ` Completed tasks go back ${completedDays} days.`
           }`}
           error={loadError}
@@ -162,12 +162,12 @@ export function DesignerBoard({
 
       {columns.length === 0 ? (
         <p className="rounded-2xl border border-slate-200 bg-white px-4 py-10 text-center text-sm text-slate-500">
-          No designers yet. Add them on the Design Team page.
+          No team members yet. Add them on the My Team page.
         </p>
       ) : (
         <div
           role="region"
-          aria-label="Tasks by designer"
+          aria-label="Tasks by team member"
           tabIndex={0}
           className="flex snap-x gap-4 overflow-x-auto pb-3 items-start focus-visible:outline-2 focus-visible:outline-indigo-500"
         >

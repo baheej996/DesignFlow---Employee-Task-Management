@@ -97,7 +97,7 @@ export function PerformanceReport({
 
   function exportCsv() {
     const header = [
-      "Designer",
+      "Team Member",
       "Tasks Assigned",
       "Tasks Completed",
       "Submissions",
@@ -133,7 +133,7 @@ export function PerformanceReport({
 
     const detailHeader = [
       "Date",
-      "Designer",
+      "Team Member",
       "Task",
       "Category",
       "Event",
@@ -171,7 +171,7 @@ export function PerformanceReport({
     );
 
     const csv = [
-      `Monthly Designer Performance Report - ${formatMonthLabel(month)}`,
+      `Monthly Team Performance Report - ${formatMonthLabel(month)}`,
       "",
       header.join(","),
       ...lines,
@@ -185,7 +185,7 @@ export function PerformanceReport({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `designer-performance-${month}.csv`;
+    a.download = `team-performance-${month}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -197,10 +197,10 @@ export function PerformanceReport({
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
-            Monthly Designer Performance
+            Monthly Team Performance
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Review outcomes, revision counts and points for each designer, from
+            Review outcomes, revision counts and points for each team member, from
             the permanent review history.
           </p>
         </div>
@@ -317,20 +317,20 @@ export function PerformanceReport({
                 {formatMonthLabel(month)}
               </h2>
               <span className="text-xs text-slate-500">
-                · click a designer to see the review records
+                · click a team member to see the review records
               </span>
             </div>
 
             {report.rows.length === 0 ? (
               <p className="px-5 py-12 text-center text-sm text-slate-500">
-                No designers or review activity for this month.
+                No team members or review activity for this month.
               </p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-sm">
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                      <th className="py-3 pl-5 pr-3">Designer</th>
+                      <th className="py-3 pl-5 pr-3">Team Member</th>
                       <th className="py-3 px-3 text-right">Assigned</th>
                       <th className="py-3 px-3 text-right">Completed</th>
                       <th className="py-3 px-3 text-right">Submissions</th>
@@ -382,7 +382,7 @@ export function PerformanceReport({
           <p className="text-[11px] text-slate-500">
             Assigned / Completed count tasks by assignment month. Reviews, revisions
             and points count review records by the date they were recorded, credited
-            to the designer the task belonged to at that time. First-pass rate =
+            to the team member the task belonged to at that time. First-pass rate =
             first-submission approvals ÷ first reviews in the month.
           </p>
         </>

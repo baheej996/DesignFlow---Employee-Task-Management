@@ -22,12 +22,12 @@ export async function GET() {
     );
   }
 
-  if (!isErpConfigured()) {
+  if (!isErpConfigured(auth.manager)) {
     return NextResponse.json({
       configured: false,
       connected: false,
       employees: [],
-      error: "ERP login is not set up yet.",
+      error: "ERP login is not set up for your team yet.",
     });
   }
 

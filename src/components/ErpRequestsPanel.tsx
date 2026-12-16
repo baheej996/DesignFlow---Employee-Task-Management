@@ -316,7 +316,7 @@ function ReviewRequestModal({
                 onChange={(e) => setDesignerId(e.target.value)}
                 className={fieldClass}
               >
-                <option value="">Choose designer…</option>
+                <option value="">Choose team member…</option>
                 {activeDesigners.map((d) => (
                   <option key={d.id} value={d.id} disabled={!d.erp_employee_id}>
                     {d.name}
@@ -326,7 +326,7 @@ function ReviewRequestModal({
               </select>
               {!requester ? (
                 <p className="mt-1.5 text-[11px] text-amber-700">
-                  {request.employeeName} isn&apos;t linked to a designer. Link them on the Team
+                  {request.employeeName} isn&apos;t linked to a team member. Link them on the Team
                   page, or choose someone else.
                 </p>
               ) : null}

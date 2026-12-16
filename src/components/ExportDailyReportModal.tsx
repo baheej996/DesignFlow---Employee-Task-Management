@@ -318,7 +318,7 @@ export function ExportDailyReportModal({
               Export Work Report (PDF)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Choose a period and designer to preview the report before
+              Choose a period and team member to preview the report before
               downloading.
             </p>
           </div>
@@ -345,7 +345,7 @@ export function ExportDailyReportModal({
                   htmlFor="export-report-designer"
                   className="block text-xs font-medium text-slate-700 mb-1.5"
                 >
-                  Designer
+                  Team Member
                 </label>
                 <div className="relative">
                   <User className="h-4 w-4 text-slate-400 pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />
@@ -355,7 +355,7 @@ export function ExportDailyReportModal({
                     onChange={(e) => setDesignerId(e.target.value)}
                     className={`${FIELD_CLASS} pl-9`}
                   >
-                    <option value="">All designers</option>
+                    <option value="">All team members</option>
                     {sortedDesigners.map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.name}
@@ -473,7 +473,7 @@ export function ExportDailyReportModal({
               <span className="text-[11px] text-slate-500">
                 {report.completedTasks.length} completed task
                 {report.completedTasks.length === 1 ? "" : "s"} •{" "}
-                {report.designerGroups.length} designer
+                {report.designerGroups.length} team member
                 {report.designerGroups.length === 1 ? "" : "s"}
               </span>
               )}
@@ -490,7 +490,7 @@ export function ExportDailyReportModal({
                 </p>
                 {report.designerName ? (
                   <p className="text-xs sm:text-sm font-semibold text-slate-700 mt-1">
-                    Designer: {report.designerName}
+                    Team Member: {report.designerName}
                   </p>
                 ) : null}
               </div>
@@ -503,7 +503,7 @@ export function ExportDailyReportModal({
                   {report.designerName ? null : (
                     <>
                       <span className="mx-2 text-slate-300">•</span>
-                      Designers: {report.designerGroups.length}
+                      Team Members: {report.designerGroups.length}
                     </>
                   )}
                 </p>
@@ -522,7 +522,7 @@ export function ExportDailyReportModal({
                         #
                       </th>
                       <th className="py-2 px-3 w-40 border-r border-indigo-500/40">
-                        Designer
+                        Team Member
                       </th>
                       {report.isRange ? (
                         <th className="py-2 px-3 w-24 text-center border-r border-indigo-500/40">

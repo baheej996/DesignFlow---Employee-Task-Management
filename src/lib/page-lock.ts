@@ -1,32 +1,32 @@
-// A shared secret code that guards every page except the task dashboard.
-// Checked on the server (proxy + server action); the code never reaches the browser.
+// Each team's own code guards every page except the everyday task pages.
+// The code is checked in the database (migration 0014), which stores only a hash;
+// entering it returns a token tied to this user, kept in an httpOnly cookie.
 // Server only: never import this file from client components.
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { isLockedPath } from "./page-lock-paths";
 
 export { isLockedPath };
 
 export const PAGE_LOCK_COOKIE = "df_page_unlock";
-export const PAGE_LOCK_MAX_AGE = 60 * 60 * 12; // stay unlocked for 12 hours
+const PAGE_LOCK_MAX_AGE = 60 * 60 * 12; // stay unlocked for 12 hours
 
-function pageLockCode() {
-  return process.env.PAGE_LOCK_CODE || "751030";
+/** "none" when the team has no code. An error counts as locked. */
+export async function getPageLockState(
+  supabase: SupabaseClient,
+  token: string | undefined
+): Promise<"none" | "locked" | "unlocked"> {
+  const { data, error } = await supabase.rpc("page_lock_state", { p_token: token ?? null });
+  return !error && (data === "none" || data === "unlocked") ? data : "locked";
 }
 
-export function isCorrectPageLockCode(input: string) {
-  const expected = pageLockCode();
-  if (input.length !== expected.length) return false;
-  let diff = 0;
-  for (let i = 0; i < expected.length; i++) {
-    diff |= input.charCodeAt(i) ^ expected.charCodeAt(i);
-  }
-  return diff === 0;
-}
-
-// The cookie holds a hash of the code, so changing the code locks everyone out again.
-export async function pageLockToken() {
-  const data = new TextEncoder().encode(`designflow-page-lock:v1:${pageLockCode()}`);
-  const digest = await crypto.subtle.digest("SHA-256", data);
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+export function pageLockCookieOptions() {
+  return {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax" as const,
+    path: "/",
+    maxAge: PAGE_LOCK_MAX_AGE,
+  };
 }
 
 export function safeNextPath(next: unknown) {

@@ -16,6 +16,7 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  ShieldCheck,
   Trophy,
   Users,
   X,
@@ -34,6 +35,10 @@ interface AppShellProps {
   managerEmail: string;
   /** "designer" shows the read-only designer navigation. */
   variant?: "manager" | "designer";
+  /** Shown under the logo, so a lead always sees whose data this is. */
+  teamName?: string;
+  /** Adds the All Teams page to the menu. */
+  isOwner?: boolean;
   /** Use the full page width with slimmer side padding (task dashboard). */
   wide?: boolean;
   children: React.ReactNode;
@@ -41,13 +46,15 @@ interface AppShellProps {
 
 const MANAGER_NAV_ITEMS = [
   { href: "/", label: "Task Dashboard", icon: CheckSquare },
-  { href: "/designer-board", label: "Designer Board", icon: Columns3 },
+  { href: "/designer-board", label: "Team Board", icon: Columns3 },
   { href: "/erp-requests", label: "ERP Requests", icon: ClipboardCheck },
   { href: "/unassigned", label: "Unassigned Tasks", icon: Inbox },
   { href: "/reports", label: "Reports", icon: BarChart3 },
   { href: "/performance", label: "Performance", icon: Trophy },
-  { href: "/team", label: "Design Team", icon: Users },
+  { href: "/team", label: "My Team", icon: Users },
 ];
+
+const OWNER_NAV_ITEM = { href: "/teams", label: "All Teams", icon: ShieldCheck };
 
 const DESIGNER_NAV_ITEMS = [
   { href: "/", label: "My Tasks", icon: CheckSquare },
@@ -57,11 +64,17 @@ export function AppShell({
   managerName,
   managerEmail,
   variant = "manager",
+  teamName = "Team Workload Hub",
+  isOwner = false,
   wide = false,
   children,
 }: AppShellProps) {
   const NAV_ITEMS =
-    variant === "designer" ? DESIGNER_NAV_ITEMS : MANAGER_NAV_ITEMS;
+    variant === "designer"
+      ? DESIGNER_NAV_ITEMS
+      : isOwner
+        ? [...MANAGER_NAV_ITEMS, OWNER_NAV_ITEM]
+        : MANAGER_NAV_ITEMS;
   const pathname = usePathname();
   const inbox = useManagerInboxState(variant === "manager");
   /** Items waiting for the manager, by menu link. */
@@ -118,7 +131,7 @@ export function AppShell({
   }
 
   const displayName =
-    managerName || (variant === "designer" ? "Designer" : "Manager");
+    managerName || (variant === "designer" ? "Team Member" : "Manager");
   const initial = displayName.trim().charAt(0).toUpperCase() || "M";
 
   function renderSidebarBody(isCompact: boolean, onNavigate?: () => void) {
@@ -134,7 +147,7 @@ export function AppShell({
             const active =
               item.href === "/"
                 ? pathname === "/"
-                : pathname.startsWith(item.href);
+                : pathname === item.href || pathname.startsWith(`${item.href}/`);
 
             return (
               <Link
@@ -253,7 +266,7 @@ export function AppShell({
           <Link
             href="/"
             className="flex items-center gap-2.5 group min-w-0"
-            title={collapsed ? "DesignFlow — Team Workload Hub" : undefined}
+            title={collapsed ? `DesignFlow — ${teamName}` : undefined}
           >
             <div className="h-9 w-9 shrink-0 rounded-lg bg-indigo-600 text-white flex items-center justify-center shadow-xs group-hover:bg-indigo-700 transition-colors">
               <Layers className="h-4.5 w-4.5" />
@@ -264,7 +277,7 @@ export function AppShell({
                   DesignFlow
                 </span>
                 <span className="text-[11px] text-slate-500 mt-0.5 block truncate">
-                  Team Workload Hub
+                  {teamName}
                 </span>
               </div>
             ) : null}
@@ -329,7 +342,7 @@ export function AppShell({
                   DesignFlow
                 </span>
                 <span className="text-[10px] text-slate-500 mt-0.5 block truncate">
-                  Team Workload Hub
+                  {teamName}
                 </span>
               </div>
             </Link>
@@ -396,7 +409,7 @@ export function AppShell({
                     DesignFlow
                   </span>
                   <span className="text-[11px] text-slate-500 mt-0.5 block">
-                    Team Workload Hub
+                    {teamName}
                   </span>
                 </div>
               </Link>

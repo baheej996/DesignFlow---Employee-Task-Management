@@ -56,9 +56,15 @@ function apiUrl(): string {
   return base.endsWith("/") ? base : `${base}/`;
 }
 
-export function isErpConfigured(): boolean {
+/**
+ * The ERP login above is the owner's personal account, so only the owner may use
+ * it: anyone else would read their requests and act under their name.
+ */
+export function isErpConfigured(manager: { is_owner: boolean }): boolean {
   return Boolean(
-    process.env.VANDMARK_ERP_USERNAME?.trim() && process.env.VANDMARK_ERP_PASSWORD
+    manager.is_owner &&
+      process.env.VANDMARK_ERP_USERNAME?.trim() &&
+      process.env.VANDMARK_ERP_PASSWORD
   );
 }
 

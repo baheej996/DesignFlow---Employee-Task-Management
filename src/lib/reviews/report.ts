@@ -109,7 +109,7 @@ export function buildMonthlyReport(
       row = emptyRow(
         key,
         designerId,
-        d?.name ?? (fallbackName || "Unknown Designer"),
+        d?.name ?? (fallbackName || "Unknown Member"),
         d?.color_token ?? "indigo",
         d?.is_active ?? false
       );

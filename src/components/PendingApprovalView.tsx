@@ -19,13 +19,13 @@ export function PendingApprovalView({
         </div>
         <h1 className="text-lg font-semibold text-slate-900">
           {reason === "pending_approval"
-            ? "Manager Approval Pending"
-            : "Manager Profile Not Found"}
+            ? "Waiting for Approval"
+            : "Account Not Set Up"}
         </h1>
         <p className="mt-2 text-sm text-slate-600 leading-relaxed">
           {reason === "pending_approval"
-            ? `Your account (${email || "authenticated user"}) has been created, but an active Manager must approve your access in Design Team → Manager Access.`
-            : "Your account does not have a manager profile yet. Run the database migration or contact an active Manager."}
+            ? `Your account (${email || "authenticated user"}) has been created. The owner needs to approve it and choose your team before you can continue.`
+            : "Your account isn't linked to a team yet. Please contact the owner or your team lead."}
         </p>
 
         <form action="/auth/signout" method="post" className="mt-6">

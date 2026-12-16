@@ -1,6 +1,8 @@
+import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { getSupabaseEnv } from "@/lib/supabase/env";
 import { updateSession } from "@/lib/supabase/proxy";
-import { PAGE_LOCK_COOKIE, isLockedPath, pageLockToken } from "@/lib/page-lock";
+import { PAGE_LOCK_COOKIE, getPageLockState, isLockedPath } from "@/lib/page-lock";
 
 export async function proxy(request: NextRequest) {
   const response = await updateSession(request);
@@ -11,8 +13,16 @@ export async function proxy(request: NextRequest) {
     return response;
   }
 
-  const unlocked = request.cookies.get(PAGE_LOCK_COOKIE)?.value === (await pageLockToken());
-  if (unlocked) return response;
+  // updateSession has already refreshed the session cookies on this request.
+  const { url, key } = getSupabaseEnv();
+  const supabase = createServerClient(url, key, {
+    cookies: { getAll: () => request.cookies.getAll(), setAll: () => {} },
+  });
+  const state = await getPageLockState(
+    supabase,
+    request.cookies.get(PAGE_LOCK_COOKIE)?.value
+  );
+  if (state !== "locked") return response;
 
   const unlockUrl = request.nextUrl.clone();
   unlockUrl.pathname = "/unlock";

@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   Pencil,
   Plus,
-  ShieldCheck,
   Trash2,
   UserCheck,
   UserX,
@@ -15,44 +14,34 @@ import {
 } from "lucide-react";
 import { DesignerAvatar } from "./ui/Badges";
 import { ErpLinksSection } from "./ErpLinksSection";
+import { PageCodeSection } from "./PageCodeSection";
 import {
   COLOR_TOKENS,
   type ColorToken,
   type Designer,
-  type ManagerProfile,
 } from "@/lib/types";
 
 interface TeamManagerProps {
   initialDesigners: Designer[];
-  initialManagers: ManagerProfile[];
-  currentManagerId: string;
+  /** Whether this team has set a code for its locked pages. */
+  hasPageCode: boolean;
 }
 
 export function TeamManager({
   initialDesigners,
-  initialManagers,
-  currentManagerId,
+  hasPageCode,
 }: TeamManagerProps) {
   const router = useRouter();
   const [designers, setDesigners] = useState<Designer[]>(initialDesigners);
   const [prevInitialDesigners, setPrevInitialDesigners] =
     useState<Designer[]>(initialDesigners);
-  const [managers, setManagers] = useState<ManagerProfile[]>(initialManagers);
-  const [prevInitialManagers, setPrevInitialManagers] =
-    useState<ManagerProfile[]>(initialManagers);
-
   if (initialDesigners !== prevInitialDesigners) {
     setPrevInitialDesigners(initialDesigners);
     setDesigners(initialDesigners);
   }
 
-  if (initialManagers !== prevInitialManagers) {
-    setPrevInitialManagers(initialManagers);
-    setManagers(initialManagers);
-  }
-
   const [name, setName] = useState("");
-  const [role, setRole] = useState("UI/UX Designer");
+  const [role, setRole] = useState("");
   const [email, setEmail] = useState("");
   const [colorToken, setColorToken] = useState<ColorToken>("indigo");
   const [creating, setCreating] = useState(false);
@@ -81,7 +70,7 @@ export function TeamManager({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: name.trim(),
-          role: role.trim() || "Designer",
+          role: role.trim() || "Team Member",
           email: email.trim() || null,
           colorToken,
         }),
@@ -92,7 +81,7 @@ export function TeamManager({
       };
 
       if (!response.ok || !data.designer) {
-        throw new Error(data.error || "Failed to add designer.");
+        throw new Error(data.error || "Failed to add team member.");
       }
 
       setDesigners((prev) => [...prev, data.designer!]);
@@ -101,12 +90,12 @@ export function TeamManager({
       router.refresh();
       setFeedback({
         tone: "success",
-        text: `${data.designer.name} added to the design team dropdown.`,
+        text: `${data.designer.name} added to your team.`,
       });
     } catch (err) {
       setFeedback({
         tone: "error",
-        text: err instanceof Error ? err.message : "Unable to add designer.",
+        text: err instanceof Error ? err.message : "Unable to add team member.",
       });
     } finally {
       setCreating(false);
@@ -132,7 +121,7 @@ export function TeamManager({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: editName.trim(),
-          role: editRole.trim() || "Designer",
+          role: editRole.trim() || "Team Member",
           email: editEmail.trim() || null,
           colorToken: editColor,
         }),
@@ -143,7 +132,7 @@ export function TeamManager({
       };
 
       if (!response.ok || !data.designer) {
-        throw new Error(data.error || "Failed to update designer.");
+        throw new Error(data.error || "Failed to update team member.");
       }
 
       setDesigners((prev) =>
@@ -158,7 +147,7 @@ export function TeamManager({
     } catch (err) {
       setFeedback({
         tone: "error",
-        text: err instanceof Error ? err.message : "Unable to update designer.",
+        text: err instanceof Error ? err.message : "Unable to update team member.",
       });
     } finally {
       setSavingEdit(false);
@@ -188,7 +177,7 @@ export function TeamManager({
       setFeedback({
         tone: "success",
         text: data.designer.is_active
-          ? `${data.designer.name} restored to active designer list.`
+          ? `${data.designer.name} is active again.`
           : `${data.designer.name} archived (past tasks remain intact).`,
       });
     } catch (err) {
@@ -207,7 +196,7 @@ export function TeamManager({
       });
       const data = (await response.json()) as { error?: string };
       if (!response.ok) {
-        throw new Error(data.error || "Failed to delete designer.");
+        throw new Error(data.error || "Failed to delete team member.");
       }
 
       setDesigners((prev) => prev.filter((item) => item.id !== d.id));
@@ -219,46 +208,7 @@ export function TeamManager({
     } catch (err) {
       setFeedback({
         tone: "error",
-        text: err instanceof Error ? err.message : "Failed to delete designer.",
-      });
-    }
-  }
-
-  async function handleToggleManager(m: ManagerProfile) {
-    setFeedback(null);
-    try {
-      const response = await fetch("/api/managers", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId: m.user_id,
-          isActive: !m.is_active,
-        }),
-      });
-      const data = (await response.json()) as {
-        manager?: ManagerProfile;
-        error?: string;
-      };
-      if (!response.ok || !data.manager) {
-        throw new Error(data.error || "Failed to update manager access.");
-      }
-
-      setManagers((prev) =>
-        prev.map((item) => (item.user_id === m.user_id ? data.manager! : item))
-      );
-      setFeedback({
-        tone: "success",
-        text: `${data.manager.email} is now ${
-          data.manager.is_active ? "active" : "inactive"
-        }.`,
-      });
-    } catch (err) {
-      setFeedback({
-        tone: "error",
-        text:
-          err instanceof Error
-            ? err.message
-            : "Failed to update manager access.",
+        text: err instanceof Error ? err.message : "Failed to delete team member.",
       });
     }
   }
@@ -267,11 +217,11 @@ export function TeamManager({
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
-          Design Team &amp; Access
+          My Team
         </h1>
         <p className="text-sm text-slate-500 mt-0.5">
-          Manage the designers selectable in your task assignment dropdown and
-          review manager access.
+          Manage the people you assign tasks to and the code for your locked
+          pages.
         </p>
       </div>
 
@@ -304,7 +254,7 @@ export function TeamManager({
       {/* Add Designer Form */}
       <section className="bg-white border border-slate-200 rounded-2xl shadow-xs p-5 sm:p-6">
         <h2 className="text-base font-semibold text-slate-900 mb-4">
-          Add New Designer
+          Add New Team Member
         </h2>
         <form
           onSubmit={handleAddDesigner}
@@ -340,7 +290,7 @@ export function TeamManager({
               type="text"
               value={role}
               onChange={(e) => setRole(e.target.value)}
-              placeholder="Senior Product Designer"
+              placeholder="e.g. Video Editor, Copywriter"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
           </div>
@@ -361,7 +311,7 @@ export function TeamManager({
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
             <p className="mt-1 text-[11px] text-slate-500">
-              The designer can sign up with this email to see their own tasks
+              The team member can sign up with this email to see their own tasks
               (read-only).
             </p>
           </div>
@@ -393,7 +343,7 @@ export function TeamManager({
             className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50 transition-colors h-[38px] cursor-pointer"
           >
             <Plus className="h-4 w-4" />
-            <span>{creating ? "Adding..." : "Add Designer"}</span>
+            <span>{creating ? "Adding..." : "Add Team Member"}</span>
           </button>
         </form>
       </section>
@@ -411,7 +361,7 @@ export function TeamManager({
 
         {designers.length === 0 ? (
           <div className="p-10 text-center text-sm text-slate-500">
-            No designers added yet. Add your first team member above.
+            No team members added yet. Add your first team member above.
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
@@ -541,7 +491,7 @@ export function TeamManager({
                     <button
                       type="button"
                       onClick={() => handleDeleteDesigner(d)}
-                      title="Delete designer (only when no tasks are assigned)"
+                      title="Delete team member (only when no tasks are assigned)"
                       className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -562,69 +512,7 @@ export function TeamManager({
         }
       />
 
-      {/* Manager Accounts */}
-      <section className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-2">
-          <ShieldCheck className="h-4.5 w-4.5 text-indigo-600" />
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              Manager Access Control
-            </h2>
-            <p className="text-xs text-slate-500">
-              Only active managers can view and manage tasks, designers, and
-              team settings.
-            </p>
-          </div>
-        </div>
-
-        <div className="divide-y divide-slate-100">
-          {managers.map((m) => {
-            const isSelf = m.user_id === currentManagerId;
-            return (
-              <div
-                key={m.user_id}
-                className="p-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-slate-900">
-                      {m.full_name || m.email}
-                    </span>
-                    {isSelf ? (
-                      <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
-                        You
-                      </span>
-                    ) : null}
-                  </div>
-                  <p className="text-xs text-slate-500 mt-0.5">{m.email}</p>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                      m.is_active
-                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                        : "bg-amber-50 text-amber-700 border border-amber-200"
-                    }`}
-                  >
-                    {m.is_active ? "Active Manager" : "Pending Approval"}
-                  </span>
-
-                  {!isSelf ? (
-                    <button
-                      type="button"
-                      onClick={() => handleToggleManager(m)}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                    >
-                      {m.is_active ? "Revoke Access" : "Approve Manager"}
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+      <PageCodeSection hasCode={hasPageCode} />
     </div>
   );
 }

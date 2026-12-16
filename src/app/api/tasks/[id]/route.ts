@@ -61,7 +61,7 @@ export async function PATCH(
     const designerId = String(body.designerId ?? "").trim();
     if (designerId && !UUID_REGEX.test(designerId)) {
       return NextResponse.json(
-        { error: "Invalid designer ID." },
+        { error: "Invalid team member ID." },
         { status: 400 }
       );
     }
@@ -241,7 +241,7 @@ export async function PATCH(
     data.external_sync_status !== "synced" &&
     ("designerId" in body || updates.sync_to_erp === true)
   ) {
-    await syncTaskToErp(auth.supabase, id);
+    await syncTaskToErp(auth.supabase, id, auth.manager);
     const { data: refreshed } = await auth.supabase
       .from("tasks")
       .select(TASK_SELECT)

@@ -301,7 +301,7 @@ export function AddTaskForm({
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               Add one task or several at once. Each task can go to a different
-              designer and be marked as in-house or outsourced work.
+              team member and be marked as in-house or outsourced work.
             </p>
           </div>
 
@@ -331,15 +331,15 @@ export function AddTaskForm({
             {noDesigners ? (
               <div className="flex items-center justify-between gap-3 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3.5 py-2.5 text-xs text-indigo-900">
                 <span>
-                  No active designers found. Tasks will be saved as Unassigned
-                  until you add a designer.
+                  No active team members found. Tasks will be saved as Unassigned
+                  until you add a team member.
                 </span>
                 <Link
                   href="/team"
                   className="inline-flex items-center gap-1.5 shrink-0 rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-700 transition-colors"
                 >
                   <UserPlus className="h-3.5 w-3.5" />
-                  Add Designers
+                  Add Team Members
                 </Link>
               </div>
             ) : null}
@@ -457,7 +457,7 @@ export function AddTaskForm({
                           htmlFor={`task-designer-${id}`}
                           className="block text-xs font-medium text-slate-700 mb-1.5"
                         >
-                          Designer
+                          Team Member
                         </label>
                         <select
                           id={`task-designer-${id}`}
@@ -663,7 +663,7 @@ export function AddTaskForm({
                         onChange={(e) =>
                           updateRow(id, { description: e.target.value })
                         }
-                        placeholder="Describe the design deliverable, campaign assets, or revision scope..."
+                        placeholder="Describe the work, what to deliver, or what to change..."
                         className={`${inputClass} placeholder:text-slate-400 resize-y`}
                       />
                     </div>

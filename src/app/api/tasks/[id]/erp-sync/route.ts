@@ -26,7 +26,7 @@ export async function POST(
     return NextResponse.json({ error: "Invalid task ID." }, { status: 400 });
   }
 
-  const outcome = await syncTaskToErp(auth.supabase, id);
+  const outcome = await syncTaskToErp(auth.supabase, id, auth.manager);
   const { data: task } = await auth.supabase
     .from("tasks")
     .select(TASK_SELECT)

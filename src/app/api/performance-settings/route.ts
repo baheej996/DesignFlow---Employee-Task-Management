@@ -76,7 +76,7 @@ export async function PUT(request: NextRequest) {
     .from("performance_settings")
     .upsert(
       {
-        id: "default",
+        team_id: auth.manager.team_id,
         first_submission_bonus: bonus,
         revision_deduction: deduction,
         deduction_mode: mode,
@@ -84,7 +84,7 @@ export async function PUT(request: NextRequest) {
         max_deduction_per_task: cap,
         updated_by: auth.userId,
       },
-      { onConflict: "id" }
+      { onConflict: "team_id" }
     )
     .select("*")
     .single();
