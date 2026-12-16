@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { authErrorMessage } from "@/lib/auth/error-message";
 import { createClient } from "@/lib/supabase/server";
 
 export type JoinState = { error?: string };
@@ -36,7 +37,7 @@ export async function joinAction(_prev: JoinState, formData: FormData): Promise<
       error: "This email already has an account, so the link can't be used. Please tell the owner.",
     };
   }
-  if (error) return { error: error.message };
+  if (error) return { error: authErrorMessage(error) };
 
   if (signUp.session) {
     revalidatePath("/", "layout");

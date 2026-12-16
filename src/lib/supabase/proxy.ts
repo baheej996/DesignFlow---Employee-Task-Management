@@ -5,6 +5,8 @@ import { getSupabaseEnv } from "./env";
 const PUBLIC_PATHS = [
   "/login",
   "/join",
+  "/forgot-password",
+  "/reset-password",
   "/auth/confirm",
   "/setup",
   "/manifest.webmanifest",

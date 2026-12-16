@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Layers } from "lucide-react";
+import { AuthCard } from "@/components/AuthCard";
 import { createClient } from "@/lib/supabase/server";
 import { JoinForm } from "./JoinForm";
 
@@ -13,21 +13,11 @@ type SearchParams = Promise<{ invite?: string | string[]; created?: string | str
 /** Where an invited team lead chooses a password. */
 export default function JoinPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-center items-center px-4 py-12">
-      <div className="w-full max-w-md">
-        <div className="flex items-center justify-center gap-2.5 mb-8">
-          <div className="h-10 w-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
-            <Layers className="h-5 w-5" />
-          </div>
-          <span className="text-lg font-semibold text-slate-900 tracking-tight">DesignFlow</span>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 sm:p-8">
-          <Suspense fallback={<p className="text-sm text-slate-500">Opening your invitation…</p>}>
-            <Invitation searchParams={searchParams} />
-          </Suspense>
-        </div>
-      </div>
-    </div>
+    <AuthCard>
+      <Suspense fallback={<p className="text-sm text-slate-500">Opening your invitation…</p>}>
+        <Invitation searchParams={searchParams} />
+      </Suspense>
+    </AuthCard>
   );
 }
 

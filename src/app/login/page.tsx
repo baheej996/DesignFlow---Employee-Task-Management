@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import Link from "next/link";
 import { Layers, Lock, Mail, User, ArrowRight, CheckCircle2, AlertCircle } from "lucide-react";
 import { loginAction, signupAction, type AuthActionState } from "./actions";
 
@@ -124,12 +125,19 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <label
-                htmlFor="password"
-                className="block text-xs font-medium text-slate-700 mb-1.5"
-              >
-                Password
-              </label>
+              <div className="mb-1.5 flex items-center justify-between gap-3">
+                <label htmlFor="password" className="block text-xs font-medium text-slate-700">
+                  Password
+                </label>
+                {mode === "signin" ? (
+                  <Link
+                    href="/forgot-password"
+                    className="text-xs font-medium text-indigo-700 hover:text-indigo-900"
+                  >
+                    Forgot password?
+                  </Link>
+                ) : null}
+              </div>
               <div className="relative">
                 <Lock className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input

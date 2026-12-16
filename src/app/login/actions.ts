@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { authErrorMessage } from "@/lib/auth/error-message";
 import { createClient } from "@/lib/supabase/server";
 
 export interface AuthActionState {
@@ -24,7 +25,7 @@ export async function loginAction(
   const { error } = await supabase.auth.signInWithPassword({ email, password });
 
   if (error) {
-    return { error: error.message };
+    return { error: authErrorMessage(error) };
   }
 
   revalidatePath("/", "layout");
@@ -59,7 +60,7 @@ export async function signupAction(
   });
 
   if (error) {
-    return { error: error.message };
+    return { error: authErrorMessage(error) };
   }
 
   // If Supabase auto-confirmed the session (e.g. email confirmation disabled), enter app immediately
@@ -70,6 +71,6 @@ export async function signupAction(
 
   return {
     notice:
-      "Account created. Check your email inbox to confirm your address before signing in (or confirm the user in your Supabase Auth dashboard).",
+      "Account created. Check your email inbox to confirm your address before signing in.",
   };
 }
