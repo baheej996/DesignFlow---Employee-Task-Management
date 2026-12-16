@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ClipboardCheck, FileText, RefreshCw, X } from "lucide-react";
 import { DueTimeSelect } from "./ui/DueTimeSelect";
@@ -23,6 +23,9 @@ interface ErpRequestsPanelProps {
   onApproved: (task: TaskItem, warning: string | null) => void;
   onRejected: (request: ErpTaskRequest) => void;
 }
+
+/** How often the ERP is checked for new requests while the dashboard is visible. */
+const AUTO_REFRESH_MS = 2 * 60 * 1000;
 
 const REQUEST_PRIORITY_STYLES: Record<ErpTaskRequest["priority"], string> = {
   URGENT: "border-rose-200 bg-rose-50 text-rose-700",
@@ -47,7 +50,11 @@ export function ErpRequestsPanel({
   const [error, setError] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState<ErpTaskRequest | null>(null);
 
+  // Bumped when a request is handled, so a check already under way can't bring it back.
+  const handledCountRef = useRef(0);
+
   const load = useCallback(async () => {
+    const handledAtStart = handledCountRef.current;
     try {
       const response = await fetch("/api/erp/requests");
       const data = (await response.json()) as {
@@ -57,7 +64,7 @@ export function ErpRequestsPanel({
       if (!response.ok || !data.requests) {
         throw new Error(data.error || "Could not load ERP requests.");
       }
-      setRequests(data.requests);
+      if (handledCountRef.current === handledAtStart) setRequests(data.requests);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load ERP requests.");
@@ -74,13 +81,16 @@ export function ErpRequestsPanel({
       if (document.visibilityState === "visible") void load();
     }
     document.addEventListener("visibilitychange", handleVisible);
+    const interval = window.setInterval(handleVisible, AUTO_REFRESH_MS);
     return () => {
       window.clearTimeout(timer);
+      window.clearInterval(interval);
       document.removeEventListener("visibilitychange", handleVisible);
     };
   }, [load]);
 
   function removeRequest(id: string) {
+    handledCountRef.current += 1;
     setRequests((prev) => prev.filter((r) => r.id !== id));
     setReviewing(null);
   }
