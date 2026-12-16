@@ -125,7 +125,8 @@ export function SendToPortal({
               setStep("confirm");
             }
           }}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-50 cursor-pointer"
+          // The Team Portal's own button colours.
+          className="inline-flex items-center gap-1.5 rounded-full bg-linear-135 from-[#ff1e38] to-[#ff6b1a] px-4.5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-[0_6px_16px_rgba(255,30,56,0.22)] hover:shadow-[0_8px_22px_rgba(255,30,56,0.3)] hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff1e38] disabled:opacity-50 disabled:shadow-none transition cursor-pointer disabled:cursor-default"
         >
           <Send className="h-3.5 w-3.5" />
           <span>
