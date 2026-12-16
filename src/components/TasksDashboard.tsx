@@ -15,6 +15,7 @@ import {
   Pencil,
   Plus,
   Search,
+  SlidersHorizontal,
   Trash2,
   X,
 } from "lucide-react";
@@ -161,6 +162,8 @@ export function TasksDashboard({
   const [workSourceFilter, setWorkSourceFilter] = useState<string>("all");
   const [dateFilter, setDateFilter] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  /** Phones only: wider screens always show every filter. */
+  const [filtersOpen, setFiltersOpen] = useState<boolean>(false);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(5);
 
@@ -253,6 +256,11 @@ export function TasksDashboard({
     dateFilter,
     searchQuery,
   ]);
+
+  const activeFilterCount =
+    (dateFilter ? 1 : 0) +
+    [designerFilter, priorityFilter, workSourceFilter].filter((v) => v !== "all").length;
+  const phoneFilterClass = filtersOpen ? "" : "max-sm:hidden";
 
   const totalFiltered = filteredTasks.length;
   const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
@@ -513,7 +521,7 @@ export function TasksDashboard({
           <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
             {teamName} Tasks
           </h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <p className="hidden sm:block text-sm text-slate-500 mt-0.5">
             Assign daily work, track completion, and manage reviews.
           </p>
         </div>
@@ -576,7 +584,7 @@ export function TasksDashboard({
 
       {/* Two columns on wide screens: tasks on the left, unassigned panel on the right */}
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem] items-start">
-      <div className="min-w-0 space-y-6">
+      <div className="min-w-0 flex flex-col gap-6">
       {/* Summary KPI Cards */}
       <div className="grid grid-cols-3 gap-3 sm:gap-4">
         <button
@@ -639,7 +647,8 @@ export function TasksDashboard({
           className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-xs ${
             dateFilter && dateFilter < loadedFrom
               ? "border-amber-200 bg-amber-50 text-amber-900"
-              : "border-slate-200 bg-white text-slate-600"
+              : // On phones this sits below the task list unless it needs attention.
+                "border-slate-200 bg-white text-slate-600 max-sm:order-last"
           }`}
         >
           <span className="inline-flex items-center gap-1.5">
@@ -694,11 +703,34 @@ export function TasksDashboard({
                     setCurrentPage(1);
                   }}
                   placeholder="Search work or name..."
-                  className="w-full sm:w-52 rounded-lg border border-slate-300 bg-white pl-8 sm:pl-9 pr-2.5 py-1.5 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full sm:w-52 rounded-lg border border-slate-300 bg-white pl-8 sm:pl-9 pr-2.5 py-2.5 sm:py-1.5 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 />
               </div>
 
-              <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                aria-expanded={filtersOpen}
+                aria-label={
+                  activeFilterCount > 0 ? `Filters: ${activeFilterCount} active` : "Filters"
+                }
+                onClick={() => setFiltersOpen((open) => !open)}
+                className={`sm:hidden inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2.5 text-xs font-medium cursor-pointer ${
+                  filtersOpen || activeFilterCount > 0
+                    ? "border-indigo-300 bg-indigo-50 text-indigo-700"
+                    : "border-slate-300 bg-white text-slate-700"
+                }`}
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+                Filters
+                {activeFilterCount > 0 ? (
+                  <span className="inline-flex min-w-4 justify-center rounded-full bg-indigo-600 px-1 text-[10px] font-semibold text-white">
+                    {activeFilterCount}
+                  </span>
+                ) : null}
+              </button>
+            </div>
+
+              <div className={`flex items-center gap-1 min-w-0 sm:shrink-0 ${phoneFilterClass}`}>
                 <input
                   type="date"
                   aria-label="Filter by assignment date"
@@ -707,7 +739,7 @@ export function TasksDashboard({
                     setDateFilter(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="w-[134px] sm:w-auto rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:text-sm text-slate-700 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="min-w-0 flex-1 sm:flex-none sm:w-auto rounded-lg border border-slate-300 bg-white px-2.5 py-2.5 sm:py-1.5 text-xs sm:text-sm text-slate-700 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 />
                 {dateFilter ? (
                   <button
@@ -723,7 +755,6 @@ export function TasksDashboard({
                   </button>
                 ) : null}
               </div>
-            </div>
 
             <select
               aria-label="Filter by team member"
@@ -732,7 +763,7 @@ export function TasksDashboard({
                 setDesignerFilter(e.target.value);
                 setCurrentPage(1);
               }}
-              className="w-full sm:w-auto rounded-lg border border-slate-300 bg-white px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm text-slate-700 focus:border-indigo-500 focus:outline-none truncate"
+              className={`w-full sm:w-auto rounded-lg border border-slate-300 bg-white px-2.5 sm:px-3 py-2.5 sm:py-1.5 text-xs sm:text-sm text-slate-700 focus:border-indigo-500 focus:outline-none truncate ${phoneFilterClass}`}
             >
               <option value="all">All Team Members</option>
               {designers.map((d) => (
@@ -749,7 +780,7 @@ export function TasksDashboard({
                 setPriorityFilter(e.target.value);
                 setCurrentPage(1);
               }}
-              className="w-full sm:w-auto rounded-lg border border-slate-300 bg-white px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm text-slate-700 focus:border-indigo-500 focus:outline-none truncate"
+              className={`w-full sm:w-auto rounded-lg border border-slate-300 bg-white px-2.5 sm:px-3 py-2.5 sm:py-1.5 text-xs sm:text-sm text-slate-700 focus:border-indigo-500 focus:outline-none truncate ${phoneFilterClass}`}
             >
               <option value="all">All Categories</option>
               {TASK_PRIORITIES.map((p: TaskPriority) => (
@@ -766,7 +797,7 @@ export function TasksDashboard({
                 setWorkSourceFilter(e.target.value);
                 setCurrentPage(1);
               }}
-              className="w-full sm:w-auto rounded-lg border border-slate-300 bg-white px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm text-slate-700 focus:border-indigo-500 focus:outline-none truncate"
+              className={`w-full sm:w-auto rounded-lg border border-slate-300 bg-white px-2.5 sm:px-3 py-2.5 sm:py-1.5 text-xs sm:text-sm text-slate-700 focus:border-indigo-500 focus:outline-none truncate ${phoneFilterClass}`}
             >
               <option value="all">In-house &amp; Outsource</option>
               {WORK_SOURCES.map((s) => (
@@ -775,6 +806,22 @@ export function TasksDashboard({
                 </option>
               ))}
             </select>
+
+            {filtersOpen && activeFilterCount > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setDateFilter("");
+                  setDesignerFilter("all");
+                  setPriorityFilter("all");
+                  setWorkSourceFilter("all");
+                  setCurrentPage(1);
+                }}
+                className="sm:hidden col-span-2 py-2 text-xs font-medium text-indigo-700 cursor-pointer"
+              >
+                Clear filters
+              </button>
+            ) : null}
           </div>
         </div>
 
