@@ -54,11 +54,25 @@ const MANAGER_NAV_ITEMS = [
   { href: "/team", label: "My Team", icon: Users },
 ];
 
+/** The most used pages, in the bar at the bottom of phone screens. */
+const PHONE_BAR_ITEMS = [
+  { href: "/", label: "Dashboard", icon: CheckSquare },
+  { href: "/designer-board", label: "Board", icon: Columns3 },
+  { href: "/erp-requests", label: "ERP", icon: ClipboardCheck },
+  { href: "/unassigned", label: "Unassigned", icon: Inbox },
+];
+
 const OWNER_NAV_ITEM = { href: "/teams", label: "All Teams", icon: ShieldCheck };
 
 const DESIGNER_NAV_ITEMS = [
   { href: "/", label: "My Tasks", icon: CheckSquare },
 ];
+
+function isActivePath(pathname: string, href: string) {
+  return href === "/"
+    ? pathname === "/"
+    : pathname === href || pathname.startsWith(`${href}/`);
+}
 
 export function AppShell({
   managerName,
@@ -82,7 +96,8 @@ export function AppShell({
     variant === "manager"
       ? { "/erp-requests": inbox.requests.length, "/unassigned": inbox.unassignedCount }
       : {};
-  const totalWaiting = Object.values(waiting).reduce((sum, n) => sum + n, 0);
+  const hasPhoneBar = variant === "manager";
+  const onBarPage = PHONE_BAR_ITEMS.some((item) => isActivePath(pathname, item.href));
   const showLock = variant === "manager" && isLockedPath(pathname);
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
@@ -144,10 +159,7 @@ export function AppShell({
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const count = waiting[item.href] ?? 0;
-            const active =
-              item.href === "/"
-                ? pathname === "/"
-                : pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const active = isActivePath(pathname, item.href);
 
             return (
               <Link
@@ -317,21 +329,16 @@ export function AppShell({
       <header className="md:hidden sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="flex h-14 items-center justify-between px-4 gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label={
-                totalWaiting > 0
-                  ? `Open navigation menu, ${totalWaiting} waiting`
-                  : "Open navigation menu"
-              }
-              className="relative rounded-lg border border-slate-200 bg-white p-1.5 text-slate-700 hover:bg-slate-50 cursor-pointer"
-            >
-              <Menu className="h-5 w-5" />
-              {totalWaiting > 0 ? (
-                <CountBadge count={totalWaiting} className="absolute -right-2 -top-2" />
-              ) : null}
-            </button>
+            {!hasPhoneBar ? (
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                aria-label="Open navigation menu"
+                className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+            ) : null}
 
             <Link href="/" className="flex items-center gap-2 min-w-0">
               <div className="h-8 w-8 shrink-0 rounded-lg bg-indigo-600 text-white flex items-center justify-center shadow-xs">
@@ -382,6 +389,47 @@ export function AppShell({
         </div>
       </header>
 
+      {/* Mobile Bottom Bar */}
+      {hasPhoneBar ? (
+        <nav
+          aria-label="Main pages"
+          className="md:hidden fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur pb-[env(safe-area-inset-bottom)]"
+        >
+          <div className="grid h-15 grid-cols-5">
+            {PHONE_BAR_ITEMS.map(({ href, label, icon: Icon }) => {
+              const active = isActivePath(pathname, href);
+              const count = waiting[href] ?? 0;
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={active ? "page" : undefined}
+                  className={phoneBarItemClass(active)}
+                >
+                  <span className="relative">
+                    <Icon className="h-5 w-5" />
+                    {count > 0 ? (
+                      <CountBadge count={count} className="absolute left-3 -top-2" />
+                    ) : null}
+                  </span>
+                  <span>{label}</span>
+                </Link>
+              );
+            })}
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={mobileMenuOpen}
+              onClick={() => setMobileMenuOpen(true)}
+              className={`${phoneBarItemClass(!onBarPage)} cursor-pointer`}
+            >
+              <Menu className="h-5 w-5" />
+              <span>More</span>
+            </button>
+          </div>
+        </nav>
+      ) : null}
+
       {/* Mobile Left Drawer */}
       {mobileMenuOpen ? (
         <div
@@ -394,7 +442,7 @@ export function AppShell({
             className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white h-full shadow-xl border-r border-slate-200">
+          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white h-full shadow-xl border-r border-slate-200 pb-[env(safe-area-inset-bottom)]">
             <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4">
               <Link
                 href="/"
@@ -431,6 +479,8 @@ export function AppShell({
       {/* Main Content */}
       <main
         className={`flex-1 min-w-0 py-6 sm:py-8 ${
+          hasPhoneBar ? "max-md:pb-[calc(5.25rem+env(safe-area-inset-bottom))]" : ""
+        } ${
           wide ? "px-3 sm:px-4 lg:px-5" : "px-4 sm:px-6 lg:px-8"
         }`}
       >
@@ -441,6 +491,12 @@ export function AppShell({
     </div>
     </ManagerInboxProvider>
   );
+}
+
+function phoneBarItemClass(active: boolean) {
+  return `flex min-w-0 flex-col items-center justify-center gap-1 text-[11px] leading-none font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500 ${
+    active ? "text-indigo-700" : "text-slate-600"
+  }`;
 }
 
 /** Red count of waiting items, with a pulse so new work is noticed. */

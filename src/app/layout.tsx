@@ -17,6 +17,8 @@ export const viewport: Viewport = {
   themeColor: "#4f46e5",
   width: "device-width",
   initialScale: 1,
+  // Lets the phone bar fill the area around an iPhone's home line.
+  viewportFit: "cover",
 };
 
 export const metadata: Metadata = {
@@ -53,7 +55,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-slate-50 text-slate-900">
+      <body className="min-h-full flex flex-col bg-slate-50 text-slate-900 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         <PwaRegistrar />
         {children}
       </body>

@@ -44,7 +44,7 @@ export function ToastPopup({
     <div
       role="status"
       aria-live="polite"
-      className={`fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-5 sm:right-5 sm:w-full sm:max-w-sm z-[60] flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg backdrop-blur-xs transition-all ${
+      className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-5 left-4 right-4 sm:left-auto sm:right-5 sm:w-full sm:max-w-sm z-[60] flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg backdrop-blur-xs transition-all ${
         toast.tone === "success"
           ? "border-emerald-200 bg-emerald-50/95 text-emerald-950"
           : toast.tone === "warning"
