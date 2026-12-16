@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { FileText, Inbox, RefreshCw, X } from "lucide-react";
+import { ClipboardCheck, FileText, RefreshCw, X } from "lucide-react";
 import { DueTimeSelect } from "./ui/DueTimeSelect";
 import {
   TASK_PRIORITIES,
@@ -88,13 +88,11 @@ export function ErpRequestsPanel({
   return (
     <section
       aria-labelledby="erp-requests-title"
-      className={`bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden flex flex-col min-h-0 ${
-        requests.length > 0 ? "xl:min-h-44" : "shrink-0"
-      }`}
+      className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden flex flex-col min-h-0"
     >
       <div className="flex items-center justify-between gap-2 px-4 py-3.5 border-b border-slate-200">
         <div className="flex items-center gap-2 min-w-0">
-          <Inbox className="h-4 w-4 text-slate-500 shrink-0" />
+          <ClipboardCheck className="h-4 w-4 text-slate-500 shrink-0" />
           <h2
             id="erp-requests-title"
             className="text-sm font-semibold text-slate-900 truncate"
@@ -164,7 +162,7 @@ export function ErpRequestsPanel({
           ))}
         </ul>
       ) : !error ? (
-        <p className="px-4 py-5 text-center text-xs text-slate-500">
+        <p className="px-4 py-8 text-center text-xs text-slate-500">
           {loading ? "Checking the ERP…" : "No requests waiting for your approval."}
         </p>
       ) : null}

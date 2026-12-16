@@ -628,7 +628,35 @@ export function TasksDashboard({
         </div>
       ) : null}
 
-      {/* Two columns on wide screens: tasks on the left, unassigned panel on the right */}
+      {/* Work waiting for a decision: ERP requests beside unassigned tasks */}
+      <div className="grid gap-5 lg:grid-cols-2 *:max-h-96">
+        <ErpRequestsPanel
+          designers={designers}
+          formatDate={formatDate}
+          onApproved={handleRequestApproved}
+          onRejected={(request) =>
+            showToast({
+              tone: "info",
+              title: "Request Rejected",
+              detail: `"${request.title}" was rejected on the ERP.`,
+            })
+          }
+        />
+        <UnassignedTasksPanel
+          tasks={unassignedTasks}
+          designers={designers}
+          busyTaskIds={busyTaskIds}
+          onAssign={handleQuickReassign}
+          onAddTask={() => setIsAddModalOpen(true)}
+          onEditTask={setEditingTask}
+          confirmDeleteId={confirmDeleteId}
+          onConfirmDelete={setConfirmDeleteId}
+          onDeleteTask={handleDeleteTask}
+          formatDate={formatDate}
+        />
+      </div>
+
+      {/* Two columns on wide screens: tasks on the left, due soon on the right */}
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem] items-start">
       <div className="min-w-0 space-y-6">
       {/* Summary KPI Cards */}
@@ -1297,34 +1325,8 @@ export function TasksDashboard({
       </div>
 
       <aside
-        className={`flex flex-col gap-4 xl:sticky xl:top-6 xl:max-h-[calc(100vh-3rem)] ${
-          unassignedTasks.length > 0 ? "order-first xl:order-none" : ""
-        }`}
+        className="flex flex-col gap-4 xl:sticky xl:top-6 xl:max-h-[calc(100vh-3rem)]"
       >
-        <ErpRequestsPanel
-          designers={designers}
-          formatDate={formatDate}
-          onApproved={handleRequestApproved}
-          onRejected={(request) =>
-            showToast({
-              tone: "info",
-              title: "Request Rejected",
-              detail: `"${request.title}" was rejected on the ERP.`,
-            })
-          }
-        />
-        <UnassignedTasksPanel
-          tasks={unassignedTasks}
-          designers={designers}
-          busyTaskIds={busyTaskIds}
-          onAssign={handleQuickReassign}
-          onAddTask={() => setIsAddModalOpen(true)}
-          onEditTask={setEditingTask}
-          confirmDeleteId={confirmDeleteId}
-          onConfirmDelete={setConfirmDeleteId}
-          onDeleteTask={handleDeleteTask}
-          formatDate={formatDate}
-        />
         <DueSoonPanel
           tasks={tasks}
           busyTaskIds={busyTaskIds}
