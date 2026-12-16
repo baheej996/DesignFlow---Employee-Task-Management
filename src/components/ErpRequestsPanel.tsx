@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { createPortal } from "react-dom";
 import { ClipboardCheck, FileText, RefreshCw, X } from "lucide-react";
+import { useErpRequests } from "./useErpRequests";
 import { DueTimeSelect } from "./ui/DueTimeSelect";
+import { formatDate } from "@/lib/format-date";
 import {
   TASK_PRIORITIES,
   WORK_SOURCES,
@@ -18,14 +20,10 @@ import {
 
 interface ErpRequestsPanelProps {
   designers: Designer[];
-  formatDate: (date: string) => string;
   /** Called after a request was approved; `warning` is set when the ERP needs a check. */
   onApproved: (task: TaskItem, warning: string | null) => void;
   onRejected: (request: ErpTaskRequest) => void;
 }
-
-/** How often the ERP is checked for new requests while the dashboard is visible. */
-const AUTO_REFRESH_MS = 2 * 60 * 1000;
 
 const REQUEST_PRIORITY_STYLES: Record<ErpTaskRequest["priority"], string> = {
   URGENT: "border-rose-200 bg-rose-50 text-rose-700",
@@ -41,57 +39,14 @@ const labelClass = "block text-xs font-medium text-slate-700 mb-1.5";
 /** Task requests designers sent for approval on the ERP: review, approve or reject. */
 export function ErpRequestsPanel({
   designers,
-  formatDate,
   onApproved,
   onRejected,
 }: ErpRequestsPanelProps) {
-  const [requests, setRequests] = useState<ErpTaskRequest[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { requests, loading, error, refresh, removeRequest } = useErpRequests();
   const [reviewing, setReviewing] = useState<ErpTaskRequest | null>(null);
 
-  // Bumped when a request is handled, so a check already under way can't bring it back.
-  const handledCountRef = useRef(0);
-
-  const load = useCallback(async () => {
-    const handledAtStart = handledCountRef.current;
-    try {
-      const response = await fetch("/api/erp/requests");
-      const data = (await response.json()) as {
-        requests?: ErpTaskRequest[];
-        error?: string;
-      };
-      if (!response.ok || !data.requests) {
-        throw new Error(data.error || "Could not load ERP requests.");
-      }
-      if (handledCountRef.current === handledAtStart) setRequests(data.requests);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load ERP requests.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    // Deferred so the first load doesn't set state during the effect itself.
-    const timer = window.setTimeout(load, 0);
-    // New requests show up when the manager comes back to this tab.
-    function handleVisible() {
-      if (document.visibilityState === "visible") void load();
-    }
-    document.addEventListener("visibilitychange", handleVisible);
-    const interval = window.setInterval(handleVisible, AUTO_REFRESH_MS);
-    return () => {
-      window.clearTimeout(timer);
-      window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", handleVisible);
-    };
-  }, [load]);
-
-  function removeRequest(id: string) {
-    handledCountRef.current += 1;
-    setRequests((prev) => prev.filter((r) => r.id !== id));
+  function finishReview(id: string) {
+    removeRequest(id);
     setReviewing(null);
   }
 
@@ -123,10 +78,7 @@ export function ErpRequestsPanel({
           <button
             type="button"
             disabled={loading}
-            onClick={() => {
-              setLoading(true);
-              void load();
-            }}
+            onClick={refresh}
             title="Check the ERP for new requests"
             aria-label="Refresh ERP requests"
             className="rounded-lg border border-slate-300 bg-white p-1.5 text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-50 transition-colors cursor-pointer"
@@ -184,11 +136,11 @@ export function ErpRequestsPanel({
           designers={designers}
           onClose={() => setReviewing(null)}
           onApproved={(task, warning) => {
-            removeRequest(reviewing.id);
+            finishReview(reviewing.id);
             onApproved(task, warning);
           }}
           onRejected={() => {
-            removeRequest(reviewing.id);
+            finishReview(reviewing.id);
             onRejected(reviewing);
           }}
         />

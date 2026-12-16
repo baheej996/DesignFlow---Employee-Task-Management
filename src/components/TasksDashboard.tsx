@@ -1,15 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
   ClipboardList,
   FileDown,
+  Inbox,
   Info,
   Pencil,
   Plus,
@@ -23,7 +24,10 @@ import { ExportDailyReportModal } from "./ExportDailyReportModal";
 import { TaskReviewModal } from "./TaskReviewModal";
 import { UnassignedTasksPanel } from "./UnassignedTasksPanel";
 import { DueSoonPanel } from "./DueSoonPanel";
-import { ErpRequestsPanel } from "./ErpRequestsPanel";
+import { useErpRequests } from "./useErpRequests";
+import { ToastPopup, useToast } from "./ui/Toast";
+import { formatDate } from "@/lib/format-date";
+import { describeErpResults } from "@/lib/tasks/erp-results";
 import {
   DesignerAvatar,
   DueDateBadge,
@@ -45,13 +49,6 @@ import {
   type TaskPriority,
 } from "@/lib/types";
 
-interface ToastNotification {
-  id: string;
-  tone: "success" | "warning" | "error" | "info";
-  title: string;
-  detail: string;
-}
-
 interface TasksDashboardProps {
   initialTasks: TaskItem[];
   initialDesigners: Designer[];
@@ -66,16 +63,6 @@ function previousDay(dateStr: string) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
     date.getDate()
   ).padStart(2, "0")}`;
-}
-
-function formatDate(dateStr: string) {
-  const [y, m, d] = dateStr.split("-").map(Number);
-  if (!y || !m || !d) return dateStr;
-  return new Date(y, m - 1, d).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
 }
 
 export function TasksDashboard({
@@ -180,7 +167,8 @@ export function TasksDashboard({
   const [reviewingTask, setReviewingTask] = useState<TaskItem | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busyTaskIds, setBusyTaskIds] = useState<Record<string, boolean>>({});
-  const [toast, setToast] = useState<ToastNotification | null>(null);
+  const { requests: erpRequests } = useErpRequests();
+  const { toast, showToast, dismissToast } = useToast();
 
   // Unassigned tasks live in their own panel; the table and KPIs show assigned ones.
   const { assignedTasks, unassignedTasks } = useMemo(() => {
@@ -285,19 +273,6 @@ export function TasksDashboard({
   const rangeStart = totalFiltered === 0 ? 0 : (safePage - 1) * pageSize + 1;
   const rangeEnd = Math.min(safePage * pageSize, totalFiltered);
 
-  function showToast(next: Omit<ToastNotification, "id">) {
-    setToast({ ...next, id: crypto.randomUUID() });
-  }
-
-  useEffect(() => {
-    if (!toast) return;
-    const duration = toast.tone === "error" || toast.tone === "warning" ? 6000 : 4000;
-    const timer = window.setTimeout(() => {
-      setToast((current) => (current?.id === toast.id ? null : current));
-    }, duration);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
-
   function setTaskBusy(taskId: string, busy: boolean) {
     setBusyTaskIds((prev) => ({ ...prev, [taskId]: busy }));
   }
@@ -325,45 +300,6 @@ export function TasksDashboard({
           : `${designerNames.length} designers`
       }.${erpNote ? ` ${erpNote.text}` : ""}`,
     });
-  }
-
-  function handleRequestApproved(task: TaskItem, warning: string | null) {
-    setTasks((prev) => [task, ...prev.filter((t) => t.id !== task.id)]);
-    router.refresh();
-    const designerName = task.designer?.name ?? "the designer";
-    if (task.external_sync_status === "synced") {
-      showToast({
-        tone: warning ? "warning" : "success",
-        title: "Request Approved",
-        detail: warning || `Assigned to ${designerName} and accepted on the ERP.`,
-      });
-    } else {
-      showToast({
-        tone: "error",
-        title: "Not Accepted on ERP Yet",
-        detail: `Saved for ${designerName}, but the ERP step failed: ${
-          task.external_sync_error || "unknown error"
-        } Retry from the task's ERP badge.`,
-      });
-    }
-  }
-
-  /** Summary of how tasks marked "Add to ERP" fared, or null if none were. */
-  function describeErpResults(
-    list: TaskItem[]
-  ): { text: string; problem: boolean } | null {
-    const marked = list.filter((t) => t.sync_to_erp && t.designer_id);
-    if (marked.length === 0) return null;
-    const synced = marked.filter((t) => t.external_sync_status === "synced").length;
-    const notSent = marked.length - synced;
-    if (notSent === 0) {
-      return { text: synced === 1 ? "Added to the ERP." : `All ${synced} added to the ERP.`, problem: false };
-    }
-    const reason = marked.find((t) => t.external_sync_status !== "synced")?.external_sync_error;
-    return {
-      text: `${notSent} not added to the ERP${reason ? `: ${reason}` : "."}`,
-      problem: true,
-    };
   }
 
   async function handleSendToErp(task: TaskItem) {
@@ -541,7 +477,7 @@ export function TasksDashboard({
   return (
     <div className="space-y-6">
       {/* Page Title & Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
             Design Team Tasks
@@ -551,7 +487,19 @@ export function TasksDashboard({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-auto">
+          <PageButton
+            href="/erp-requests"
+            icon={ClipboardCheck}
+            label="ERP Requests"
+            count={erpRequests.length}
+          />
+          <PageButton
+            href="/unassigned"
+            icon={Inbox}
+            label="Unassigned Tasks"
+            count={unassignedTasks.length}
+          />
           <button
             type="button"
             onClick={() => setIsExportModalOpen(true)}
@@ -588,75 +536,9 @@ export function TasksDashboard({
         </div>
       ) : null}
 
-      {/* Floating Toast Popup */}
-      {toast ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-5 sm:right-5 sm:w-full sm:max-w-sm z-[60] flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg backdrop-blur-xs transition-all ${
-            toast.tone === "success"
-              ? "border-emerald-200 bg-emerald-50/95 text-emerald-950"
-              : toast.tone === "warning"
-              ? "border-amber-200 bg-amber-50/95 text-amber-950"
-              : toast.tone === "error"
-              ? "border-rose-200 bg-rose-50/95 text-rose-950"
-              : "border-sky-200 bg-sky-50/95 text-sky-950"
-          }`}
-        >
-          <div className="flex items-start gap-2.5 min-w-0">
-            {toast.tone === "success" ? (
-              <CheckCircle2 className="h-4.5 w-4.5 text-emerald-600 shrink-0 mt-0.5" />
-            ) : toast.tone === "warning" || toast.tone === "error" ? (
-              <AlertCircle className="h-4.5 w-4.5 shrink-0 mt-0.5" />
-            ) : (
-              <Info className="h-4.5 w-4.5 text-sky-600 shrink-0 mt-0.5" />
-            )}
-            <div className="min-w-0">
-              <p className="font-semibold text-xs sm:text-sm">{toast.title}</p>
-              <p className="text-xs opacity-90 mt-0.5 break-words">{toast.detail}</p>
-            </div>
-          </div>
+      <ToastPopup toast={toast} onDismiss={dismissToast} />
 
-          <button
-            type="button"
-            onClick={() => setToast(null)}
-            aria-label="Dismiss notification"
-            className="rounded-md p-1 opacity-70 hover:opacity-100 shrink-0 cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      ) : null}
-
-      {/* Work waiting for a decision: ERP requests beside unassigned tasks */}
-      <div className="grid gap-5 lg:grid-cols-2 *:max-h-96">
-        <ErpRequestsPanel
-          designers={designers}
-          formatDate={formatDate}
-          onApproved={handleRequestApproved}
-          onRejected={(request) =>
-            showToast({
-              tone: "info",
-              title: "Request Rejected",
-              detail: `"${request.title}" was rejected on the ERP.`,
-            })
-          }
-        />
-        <UnassignedTasksPanel
-          tasks={unassignedTasks}
-          designers={designers}
-          busyTaskIds={busyTaskIds}
-          onAssign={handleQuickReassign}
-          onAddTask={() => setIsAddModalOpen(true)}
-          onEditTask={setEditingTask}
-          confirmDeleteId={confirmDeleteId}
-          onConfirmDelete={setConfirmDeleteId}
-          onDeleteTask={handleDeleteTask}
-          formatDate={formatDate}
-        />
-      </div>
-
-      {/* Two columns on wide screens: tasks on the left, due soon on the right */}
+      {/* Two columns on wide screens: tasks on the left, unassigned panel on the right */}
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem] items-start">
       <div className="min-w-0 space-y-6">
       {/* Summary KPI Cards */}
@@ -1325,8 +1207,22 @@ export function TasksDashboard({
       </div>
 
       <aside
-        className="flex flex-col gap-4 xl:sticky xl:top-6 xl:max-h-[calc(100vh-3rem)]"
+        className={`flex flex-col gap-4 xl:sticky xl:top-6 xl:max-h-[calc(100vh-3rem)] ${
+          unassignedTasks.length > 0 ? "order-first xl:order-none" : ""
+        }`}
       >
+        <UnassignedTasksPanel
+          tasks={unassignedTasks}
+          designers={designers}
+          busyTaskIds={busyTaskIds}
+          onAssign={handleQuickReassign}
+          onAddTask={() => setIsAddModalOpen(true)}
+          onEditTask={setEditingTask}
+          confirmDeleteId={confirmDeleteId}
+          onConfirmDelete={setConfirmDeleteId}
+          onDeleteTask={handleDeleteTask}
+          formatDate={formatDate}
+        />
         <DueSoonPanel
           tasks={tasks}
           busyTaskIds={busyTaskIds}
@@ -1419,5 +1315,33 @@ export function TasksDashboard({
         />
       ) : null}
     </div>
+  );
+}
+
+/** Header button that opens another page, with how many items wait there. */
+function PageButton({
+  href,
+  icon: Icon,
+  label,
+  count,
+}: {
+  href: string;
+  icon: typeof Inbox;
+  label: string;
+  count: number;
+}) {
+  return (
+    <Link
+      href={href}
+      className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-colors"
+    >
+      <Icon className="h-4 w-4 text-slate-500" />
+      <span>{label}</span>
+      {count > 0 ? (
+        <span className="inline-flex min-w-5 justify-center rounded-full bg-amber-100 px-1.5 text-xs font-semibold text-amber-800">
+          {count}
+        </span>
+      ) : null}
+    </Link>
   );
 }

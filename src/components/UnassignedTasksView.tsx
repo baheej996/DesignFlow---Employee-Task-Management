@@ -1,0 +1,193 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { AddTaskForm } from "./AddTaskForm";
+import { EditTaskModal } from "./EditTaskModal";
+import { UnassignedTasksPanel } from "./UnassignedTasksPanel";
+import { PageHeader } from "./ui/PageHeader";
+import { ToastPopup, useToast } from "./ui/Toast";
+import { formatDate } from "@/lib/format-date";
+import { describeErpResults } from "@/lib/tasks/erp-results";
+import type { Designer, TaskItem } from "@/lib/types";
+
+/** Dedicated page for tasks without a designer: add, edit, delete and assign. */
+export function UnassignedTasksView({
+  initialTasks,
+  designers,
+  loadError,
+}: {
+  initialTasks: TaskItem[];
+  designers: Designer[];
+  loadError: string | null;
+}) {
+  const router = useRouter();
+  const [tasks, setTasks] = useState(initialTasks);
+  const [prevInitialTasks, setPrevInitialTasks] = useState(initialTasks);
+  const [busyTaskIds, setBusyTaskIds] = useState<Record<string, boolean>>({});
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const { toast, showToast, dismissToast } = useToast();
+  const hasMountedRef = useRef(false);
+
+  if (initialTasks !== prevInitialTasks) {
+    setPrevInitialTasks(initialTasks);
+    setTasks(initialTasks);
+  }
+
+  // Re-sync when Next.js restores this page from its cache.
+  useEffect(() => {
+    if (hasMountedRef.current) router.refresh();
+    else hasMountedRef.current = true;
+  }, [router]);
+
+  // Oldest first, as on the dashboard; a task leaves once it has a designer.
+  const unassigned = tasks
+    .filter((t) => !t.designer_id)
+    .sort(
+      (a, b) =>
+        a.assigned_date.localeCompare(b.assigned_date) ||
+        a.created_at.localeCompare(b.created_at)
+    );
+
+  function setBusy(taskId: string, busy: boolean) {
+    setBusyTaskIds((prev) => ({ ...prev, [taskId]: busy }));
+  }
+
+  function replaceTask(updated: TaskItem) {
+    setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+    router.refresh();
+  }
+
+  function showAssigned(task: TaskItem) {
+    const erpNote = describeErpResults([task]);
+    showToast({
+      tone: erpNote?.problem ? "warning" : "success",
+      title: "Task Assigned",
+      detail: `Assigned to ${task.designer?.name ?? "the designer"}.${
+        erpNote ? ` ${erpNote.text}` : ""
+      }`,
+    });
+  }
+
+  async function handleAssign(task: TaskItem, designerId: string) {
+    setBusy(task.id, true);
+    try {
+      const response = await fetch(`/api/tasks/${task.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ designerId }),
+      });
+      const data = (await response.json()) as { task?: TaskItem; error?: string };
+      if (!response.ok || !data.task) {
+        throw new Error(data.error || "Failed to assign the task.");
+      }
+      replaceTask(data.task);
+      showAssigned(data.task);
+    } catch (err) {
+      showToast({
+        tone: "error",
+        title: "Assignment Failed",
+        detail: err instanceof Error ? err.message : "Please try again.",
+      });
+    } finally {
+      setBusy(task.id, false);
+    }
+  }
+
+  async function handleDelete(taskId: string) {
+    setBusy(taskId, true);
+    try {
+      const response = await fetch(`/api/tasks/${taskId}`, { method: "DELETE" });
+      const data = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(data.error || "Failed to delete task.");
+      setTasks((prev) => prev.filter((t) => t.id !== taskId));
+      setConfirmDeleteId(null);
+      router.refresh();
+      showToast({
+        tone: "info",
+        title: "Task Deleted",
+        detail: "Removed from your dashboard.",
+      });
+    } catch (err) {
+      showToast({
+        tone: "error",
+        title: "Delete Failed",
+        detail: err instanceof Error ? err.message : "Please try again.",
+      });
+    } finally {
+      setBusy(taskId, false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Unassigned Tasks"
+        description="Tasks waiting for a designer. Choose one to assign each task."
+        error={loadError}
+      />
+      <ToastPopup toast={toast} onDismiss={dismissToast} />
+      <UnassignedTasksPanel
+        tasks={unassigned}
+        designers={designers}
+        busyTaskIds={busyTaskIds}
+        onAssign={handleAssign}
+        onAddTask={() => setIsAddOpen(true)}
+        onEditTask={setEditingTask}
+        confirmDeleteId={confirmDeleteId}
+        onConfirmDelete={setConfirmDeleteId}
+        onDeleteTask={handleDelete}
+        formatDate={formatDate}
+      />
+
+      {isAddOpen ? (
+        <AddTaskForm
+          designers={designers}
+          onClose={() => setIsAddOpen(false)}
+          onTasksCreated={({ tasks: created }) => {
+            setIsAddOpen(false);
+            const ids = new Set(created.map((t) => t.id));
+            setTasks((prev) => [...created, ...prev.filter((t) => !ids.has(t.id))]);
+            router.refresh();
+            const erpNote = describeErpResults(created);
+            const assigned = created.filter((t) => t.designer_id).length;
+            showToast({
+              tone: erpNote?.problem ? "warning" : "success",
+              title: created.length === 1 ? "Task Added" : `${created.length} Tasks Added`,
+              detail: `${
+                assigned === 0
+                  ? "Waiting for a designer."
+                  : `${assigned} already assigned; see the dashboard.`
+              }${erpNote ? ` ${erpNote.text}` : ""}`,
+            });
+          }}
+        />
+      ) : null}
+
+      {editingTask ? (
+        <EditTaskModal
+          task={editingTask}
+          designers={designers}
+          onClose={() => setEditingTask(null)}
+          onSave={(updated) => {
+            setEditingTask(null);
+            replaceTask(updated);
+            if (updated.designer_id) showAssigned(updated);
+            else {
+              showToast({
+                tone: "success",
+                title: "Task Updated",
+                detail: "Your changes were saved.",
+              });
+            }
+          }}
+          onError={(msg) =>
+            showToast({ tone: "error", title: "Could Not Update Task", detail: msg })
+          }
+        />
+      ) : null}
+    </div>
+  );
+}

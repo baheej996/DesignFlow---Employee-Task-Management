@@ -6,7 +6,9 @@ import { useEffect, useState } from "react";
 import {
   BarChart3,
   CheckSquare,
+  ClipboardCheck,
   Download,
+  Inbox,
   Layers,
   Lock,
   LogOut,
@@ -37,6 +39,8 @@ interface AppShellProps {
 
 const MANAGER_NAV_ITEMS = [
   { href: "/", label: "Task Dashboard", icon: CheckSquare },
+  { href: "/erp-requests", label: "ERP Requests", icon: ClipboardCheck },
+  { href: "/unassigned", label: "Unassigned Tasks", icon: Inbox },
   { href: "/reports", label: "Reports", icon: BarChart3 },
   { href: "/performance", label: "Performance", icon: Trophy },
   { href: "/team", label: "Design Team", icon: Users },
