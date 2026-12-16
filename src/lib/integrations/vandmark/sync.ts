@@ -16,9 +16,10 @@ import {
   createErpTask,
   findErpCompanyId,
   getErpTaskRequest,
-  isErpConfigured,
+  type ErpAccount,
   type ErpTaskInput,
 } from "./erp-client";
+import { NO_ERP_LOGIN, loadErpAccount } from "./account";
 
 /** In-house tasks always go under this ERP company. */
 const INHOUSE_COMPANY = process.env.VANDMARK_ERP_INHOUSE_COMPANY?.trim() || "Vandmark";
@@ -110,7 +111,7 @@ async function log(
 export async function syncTaskToErp(
   supabase: SupabaseClient,
   taskId: string,
-  manager: { is_owner: boolean }
+  manager: { user_id: string; is_owner: boolean }
 ): Promise<ErpSyncOutcome> {
   const { data, error } = await supabase
     .from("tasks")
@@ -138,10 +139,17 @@ export async function syncTaskToErp(
     await setStatus(supabase, task.id, "not_configured", reason);
     return { status: "waiting", reason };
   }
-  if (!isErpConfigured(manager)) {
-    const reason = "ERP login is not set up for your team yet.";
-    await setStatus(supabase, task.id, "not_configured", reason);
-    return { status: "waiting", reason };
+  let account: ErpAccount | null;
+  try {
+    account = await loadErpAccount(supabase, manager);
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : "Could not load your ERP login.";
+    await setStatus(supabase, task.id, "failed", reason);
+    return { status: "failed", reason };
+  }
+  if (!account) {
+    await setStatus(supabase, task.id, "not_configured", NO_ERP_LOGIN);
+    return { status: "waiting", reason: NO_ERP_LOGIN };
   }
 
   // Claim the task: only one request can move it to "syncing".
@@ -173,7 +181,7 @@ export async function syncTaskToErp(
   try {
     // Re-read the request first: it may have been handled since, either on the
     // ERP itself or by an earlier attempt whose reply never arrived.
-    const request = task.erp_request_id ? await getErpTaskRequest(task.erp_request_id) : null;
+    const request = task.erp_request_id ? await getErpTaskRequest(account, task.erp_request_id) : null;
     if (request?.status === "ACCEPTED") {
       await supabase
         .from("tasks")
@@ -203,10 +211,10 @@ export async function syncTaskToErp(
       assignedTo: task.designer.erp_employee_id,
       // A request keeps the priority the designer asked for.
       priority: request?.priority ?? erpPriorityFor(task.due_date, dueTime),
-      companyId: isInhouse ? await findErpCompanyId(INHOUSE_COMPANY) : null,
+      companyId: isInhouse ? await findErpCompanyId(account, INHOUSE_COMPANY) : null,
       ...(request ? { description: task.description, taskRequestId: request.id } : {}),
     };
-    const externalTaskId = await createErpTask(input);
+    const externalTaskId = await createErpTask(account, input);
 
     await supabase
       .from("tasks")

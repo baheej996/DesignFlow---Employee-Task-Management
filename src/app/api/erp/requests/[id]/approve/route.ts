@@ -1,10 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getAuthorizedManager } from "@/lib/auth/require-manager";
+import { requireErpAccount } from "@/lib/integrations/vandmark/account";
 import {
   ErpError,
   getErpTaskRequest,
-  isErpConfigured,
   requireMyPendingRequest,
+  type ErpAccount,
 } from "@/lib/integrations/vandmark/erp-client";
 import { isErpRequestId, requestDbError } from "@/lib/integrations/vandmark/requests";
 import { syncTaskToErp } from "@/lib/integrations/vandmark/sync";
@@ -41,9 +42,6 @@ export async function POST(
   const auth = await getAuthorizedManager();
   if (!auth.authorized) {
     return auth.reason === "unauthenticated" ? fail("Unauthorized", 401) : fail("Forbidden", 403);
-  }
-  if (!isErpConfigured(auth.manager)) {
-    return fail("ERP login is not set up for your team yet.", 503);
   }
   const { id } = await context.params;
   if (!isErpRequestId(id)) return fail("Invalid request ID.", 400);
@@ -83,9 +81,11 @@ export async function POST(
     return fail(`Link ${designer.name} to an ERP employee on the Team page first.`, 400);
   }
 
+  let account: ErpAccount;
   let erpRequest: ErpTaskRequest;
   try {
-    erpRequest = await requireMyPendingRequest(id);
+    account = await requireErpAccount(auth.supabase, auth.manager);
+    erpRequest = await requireMyPendingRequest(account, id);
   } catch (err) {
     return fail(
       err instanceof Error ? err.message : "Could not load the ERP request.",
@@ -124,7 +124,7 @@ export async function POST(
   let warning: string | null = null;
   if (outcome.status === "synced") {
     try {
-      const after = await getErpTaskRequest(id);
+      const after = await getErpTaskRequest(account, id);
       if (after.status !== "ACCEPTED") {
         warning = `The ERP task was created, but the request still shows as ${
           after.status.toLowerCase() || "unknown"

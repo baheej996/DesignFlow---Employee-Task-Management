@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getAuthorizedManager } from "@/lib/auth/require-manager";
+import { requireErpAccount } from "@/lib/integrations/vandmark/account";
 import {
   ErpError,
-  isErpConfigured,
   rejectErpTaskRequest,
   requireMyPendingRequest,
 } from "@/lib/integrations/vandmark/erp-client";
@@ -20,12 +20,6 @@ export async function POST(
     return NextResponse.json(
       { error: auth.reason === "unauthenticated" ? "Unauthorized" : "Forbidden" },
       { status: auth.reason === "unauthenticated" ? 401 : 403 }
-    );
-  }
-  if (!isErpConfigured(auth.manager)) {
-    return NextResponse.json(
-      { error: "ERP login is not set up for your team yet." },
-      { status: 503 }
     );
   }
   const { id } = await context.params;
@@ -49,8 +43,9 @@ export async function POST(
   }
 
   try {
-    await requireMyPendingRequest(id);
-    await rejectErpTaskRequest(id);
+    const account = await requireErpAccount(auth.supabase, auth.manager);
+    await requireMyPendingRequest(account, id);
+    await rejectErpTaskRequest(account, id);
     return NextResponse.json({ rejected: true });
   } catch (err) {
     return NextResponse.json(

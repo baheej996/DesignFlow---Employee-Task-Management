@@ -1,6 +1,5 @@
 /*
- * SERVER ONLY: reads ERP credentials from the environment; never import this
- * from a client component.
+ * SERVER ONLY: handles ERP credentials; never import this from a client component.
  *
  * Minimal client for the Vandmark ERP backend (erp.backend.vandmark.com).
  *
@@ -8,12 +7,16 @@
  * (which accepts a task request when one is given) and rejects task requests.
  * It never edits or deletes tasks on the ERP.
  *
+ * Every call is made as one lead's ERP account (see account.ts).
+ *
  * Configuration (set in Vercel → Project → Settings → Environment Variables):
- *   VANDMARK_ERP_USERNAME   ERP login username (required)
- *   VANDMARK_ERP_PASSWORD   ERP login password (required)
+ *   VANDMARK_ERP_LOGIN_KEY  32+ random characters; encrypts the leads' saved logins
+ *   VANDMARK_ERP_USERNAME   optional ERP login for the owner only
+ *   VANDMARK_ERP_PASSWORD   its password
  *   VANDMARK_ERP_API_URL    defaults to https://erp.backend.vandmark.com/api/v1/
  */
 
+import { createHash } from "node:crypto";
 import type { ErpTaskRequest } from "@/lib/types";
 
 /** The ERP's web app, used for links to request attachments. */
@@ -29,6 +32,14 @@ export class ErpError extends Error {
     super(message);
     this.name = "ErpError";
   }
+}
+
+/** The ERP login a lead works through. */
+export interface ErpAccount {
+  username: string;
+  password: string;
+  /** Saved by the lead, rather than the owner's login from the site settings. */
+  saved: boolean;
 }
 
 export interface ErpEmployee {
@@ -56,20 +67,34 @@ function apiUrl(): string {
   return base.endsWith("/") ? base : `${base}/`;
 }
 
-/**
- * The ERP login above is the owner's personal account, so only the owner may use
- * it: anyone else would read their requests and act under their name.
- */
-export function isErpConfigured(manager: { is_owner: boolean }): boolean {
-  return Boolean(
-    manager.is_owner &&
-      process.env.VANDMARK_ERP_USERNAME?.trim() &&
-      process.env.VANDMARK_ERP_PASSWORD
-  );
+/** What this server instance remembers about one ERP login. */
+interface ErpSession {
+  token: { value: string; expiresAt: number } | null;
+  /** The sign-in address that accepted this login. */
+  loginPath: string | null;
+  employeeId: string | null;
+  /** Set when the ERP refused the login, so it isn't tried again and again. */
+  refused: { message: string; until: number } | null;
 }
 
-// Access token cached per server instance; re-login when it expires or is rejected.
-let cachedToken: { value: string; expiresAt: number } | null = null;
+/** How long a refused login is left alone, so polling can't lock the ERP account. */
+const REFUSED_LOGIN_MS = 15 * 60 * 1000;
+
+// Keyed by the login itself: one lead's session can never serve another's, and a
+// changed password starts a new one.
+const sessions = new Map<string, ErpSession>();
+
+function sessionOf(account: ErpAccount): ErpSession {
+  const key = createHash("sha256")
+    .update(JSON.stringify([account.username, account.password]))
+    .digest("hex");
+  let session = sessions.get(key);
+  if (!session) {
+    session = { token: null, loginPath: null, employeeId: null, refused: null };
+    sessions.set(key, session);
+  }
+  return session;
+}
 
 function tokenExpiry(token: string): number {
   try {
@@ -129,21 +154,21 @@ async function describeFailure(response: Response): Promise<string> {
   return `HTTP ${response.status}${detail ? `: ${detail.slice(0, 200)}` : ""}`;
 }
 
-async function login(): Promise<string> {
-  const username = process.env.VANDMARK_ERP_USERNAME?.trim();
-  const password = process.env.VANDMARK_ERP_PASSWORD;
-  if (!username || !password) {
-    throw new ErpError("ERP login is not set up (VANDMARK_ERP_USERNAME / VANDMARK_ERP_PASSWORD).");
-  }
+async function login(account: ErpAccount): Promise<string> {
+  const { username, password } = account;
+  const session = sessionOf(account);
 
-  // The ERP web app signs in through accounts/login/; employee accounts use
-  // hrm/employees/login/. Try them in that order.
+  // The ERP website signs employees in through hrm/employees/login/; other
+  // accounts use accounts/login/. A login may work on only one of them.
   const attempts: [string, Record<string, string>][] = [
-    ["accounts/login/", { username, password }],
     ["hrm/employees/login/", { employee_id: username, password }],
+    ["accounts/login/", { username, password }],
   ];
+  // Start with the one that worked before; the owner's site login has always used the second.
+  const first = session.loginPath ?? (account.saved ? attempts[0][0] : attempts[1][0]);
+  attempts.sort((a, b) => Number(b[0] === first) - Number(a[0] === first));
 
-  let lastError = "ERP login failed.";
+  let problem: string | null = null;
   for (const [path, body] of attempts) {
     const response = await fetchWithTimeout(`${apiUrl()}${path}`, {
       method: "POST",
@@ -153,30 +178,36 @@ async function login(): Promise<string> {
     if (response.ok) {
       const token = findToken(await response.json().catch(() => null));
       if (token) {
-        cachedToken = { value: token, expiresAt: tokenExpiry(token) };
+        session.token = { value: token, expiresAt: tokenExpiry(token) };
+        session.loginPath = path;
+        session.refused = null;
         return token;
       }
-      lastError = `ERP login via ${path} returned no access token.`;
-      continue;
-    }
-    lastError = `ERP login via ${path} failed (${await describeFailure(response)}).`;
-    // Wrong credentials on the main endpoint: don't retry elsewhere.
-    if (path === "accounts/login/" && (response.status === 400 || response.status === 401)) {
-      break;
+      problem = "The ERP accepted the login but sent no access token.";
+    } else if (![400, 401, 403, 404].includes(response.status)) {
+      problem = `ERP login failed (${await describeFailure(response)}).`;
     }
   }
-  throw new ErpError(lastError);
+  if (problem) throw new ErpError(problem);
+
+  const message = "The ERP did not accept this username and password.";
+  session.refused = { message, until: Date.now() + REFUSED_LOGIN_MS };
+  throw new ErpError(message);
 }
 
-async function getToken(forceRefresh = false): Promise<string> {
-  if (!forceRefresh && cachedToken && cachedToken.expiresAt - 60_000 > Date.now()) {
-    return cachedToken.value;
-  }
-  return login();
+async function getToken(account: ErpAccount, forceRefresh = false): Promise<string> {
+  const { token, refused } = sessionOf(account);
+  if (!forceRefresh && token && token.expiresAt - 60_000 > Date.now()) return token.value;
+  if (refused && refused.until > Date.now()) throw new ErpError(refused.message);
+  return login(account);
 }
 
 /** Authenticated request; signs in again once if the token is rejected. */
-async function erpFetch(path: string, init: RequestInit = {}): Promise<Response> {
+async function erpFetch(
+  account: ErpAccount,
+  path: string,
+  init: RequestInit = {}
+): Promise<Response> {
   const send = async (token: string) =>
     fetchWithTimeout(`${apiUrl()}${path}`, {
       ...init,
@@ -187,9 +218,9 @@ async function erpFetch(path: string, init: RequestInit = {}): Promise<Response>
       },
     });
 
-  let response = await send(await getToken());
+  let response = await send(await getToken(account));
   if (response.status === 401) {
-    response = await send(await getToken(true));
+    response = await send(await getToken(account, true));
   }
   return response;
 }
@@ -214,13 +245,14 @@ function str(value: unknown): string {
 }
 
 /** Signs in and reports whether the ERP accepted the credentials. Creates nothing. */
-export async function checkErpLogin(): Promise<void> {
-  await getToken(true);
+export async function checkErpLogin(account: ErpAccount): Promise<void> {
+  // The lead asked for this check, so try even a login that was refused before.
+  await login(account);
 }
 
 /** Employees that tasks can be assigned to. */
-export async function listErpEmployees(): Promise<ErpEmployee[]> {
-  const response = await erpFetch("hrm/employees/?page_size=1000");
+export async function listErpEmployees(account: ErpAccount): Promise<ErpEmployee[]> {
+  const response = await erpFetch(account, "hrm/employees/?page_size=1000");
   if (!response.ok) {
     throw new ErpError(
       `Could not load ERP employees (${await describeFailure(response)}).`,
@@ -250,9 +282,9 @@ export async function listErpEmployees(): Promise<ErpEmployee[]> {
 let cachedCompanyId: { name: string; id: string } | null = null;
 
 /** Id of the ERP company with this exact name (case-insensitive), e.g. "Vandmark". */
-export async function findErpCompanyId(name: string): Promise<string> {
+export async function findErpCompanyId(account: ErpAccount, name: string): Promise<string> {
   if (cachedCompanyId?.name === name) return cachedCompanyId.id;
-  const response = await erpFetch("master/companies/?page_size=500");
+  const response = await erpFetch(account, "master/companies/?page_size=500");
   if (!response.ok) {
     throw new ErpError(
       `Could not load ERP companies (${await describeFailure(response)}).`,
@@ -273,7 +305,10 @@ export async function findErpCompanyId(name: string): Promise<string> {
 }
 
 /** Creates one task on the ERP and returns its ERP id (when the ERP reports one). */
-export async function createErpTask(input: ErpTaskInput): Promise<string | null> {
+export async function createErpTask(
+  account: ErpAccount,
+  input: ErpTaskInput
+): Promise<string | null> {
   // Same fields the ERP's own New Task form sends.
   const form = new FormData();
   form.append("title", input.title);
@@ -287,7 +322,7 @@ export async function createErpTask(input: ErpTaskInput): Promise<string | null>
   form.append("priority", input.priority);
   form.append("status", "PENDING");
 
-  const response = await erpFetch("projects/tasks/", { method: "POST", body: form });
+  const response = await erpFetch(account, "projects/tasks/", { method: "POST", body: form });
   if (!response.ok) {
     throw new ErpError(
       `The ERP rejected the task (${await describeFailure(response)}).`,
@@ -346,12 +381,11 @@ function toTaskRequest(row: Record<string, unknown>): ErpTaskRequest {
   };
 }
 
-let cachedMyEmployeeId: string | null = null;
-
-/** ERP employee id of the account DesignFlow signs in with. */
-async function getMyEmployeeId(): Promise<string> {
-  if (cachedMyEmployeeId) return cachedMyEmployeeId;
-  const response = await erpFetch("hrm/employees/me/");
+/** ERP employee id of this account. */
+async function getMyEmployeeId(account: ErpAccount): Promise<string> {
+  const session = sessionOf(account);
+  if (session.employeeId) return session.employeeId;
+  const response = await erpFetch(account, "hrm/employees/me/");
   if (!response.ok) {
     throw new ErpError(
       `Could not find the ERP login's employee profile (${await describeFailure(response)}).`,
@@ -361,16 +395,16 @@ async function getMyEmployeeId(): Promise<string> {
   const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;
   const id = str(data?.id) || refId(data?.data);
   if (!id) throw new ErpError("The ERP login has no employee profile.");
-  cachedMyEmployeeId = id;
+  session.employeeId = id;
   return id;
 }
 
-/** Requests waiting for approval by the account DesignFlow signs in with, oldest first. */
-export async function listMyPendingRequests(): Promise<ErpTaskRequest[]> {
-  const me = await getMyEmployeeId();
+/** Requests waiting for approval by this account, oldest first. */
+export async function listMyPendingRequests(account: ErpAccount): Promise<ErpTaskRequest[]> {
+  const me = await getMyEmployeeId(account);
   const found = new Map<string, ErpTaskRequest>();
   for (let page = 1; page <= MAX_REQUEST_PAGES; page += 1) {
-    const response = await erpFetch(`${REQUESTS_PATH}?status=PENDING&page=${page}`);
+    const response = await erpFetch(account, `${REQUESTS_PATH}?status=PENDING&page=${page}`);
     if (!response.ok) {
       throw new ErpError(
         `Could not load ERP task requests (${await describeFailure(response)}).`,
@@ -392,8 +426,8 @@ export async function listMyPendingRequests(): Promise<ErpTaskRequest[]> {
 }
 
 /** One request with its current ERP status. */
-export async function getErpTaskRequest(id: string): Promise<ErpTaskRequest> {
-  const response = await erpFetch(`${REQUESTS_PATH}${encodeURIComponent(id)}/`);
+export async function getErpTaskRequest(account: ErpAccount, id: string): Promise<ErpTaskRequest> {
+  const response = await erpFetch(account, `${REQUESTS_PATH}${encodeURIComponent(id)}/`);
   if (!response.ok) {
     throw new ErpError(
       response.status === 404
@@ -412,8 +446,14 @@ export async function getErpTaskRequest(id: string): Promise<ErpTaskRequest> {
 }
 
 /** Loads a request and makes sure this account may still approve or reject it. */
-export async function requireMyPendingRequest(id: string): Promise<ErpTaskRequest> {
-  const [me, request] = await Promise.all([getMyEmployeeId(), getErpTaskRequest(id)]);
+export async function requireMyPendingRequest(
+  account: ErpAccount,
+  id: string
+): Promise<ErpTaskRequest> {
+  const [me, request] = await Promise.all([
+    getMyEmployeeId(account),
+    getErpTaskRequest(account, id),
+  ]);
   if (request.approverId !== me) {
     throw new ErpError("This request was sent to another approver.", 403);
   }
@@ -426,8 +466,8 @@ export async function requireMyPendingRequest(id: string): Promise<ErpTaskReques
   return request;
 }
 
-export async function rejectErpTaskRequest(id: string): Promise<void> {
-  const response = await erpFetch(`${REQUESTS_PATH}${encodeURIComponent(id)}/reject/`, {
+export async function rejectErpTaskRequest(account: ErpAccount, id: string): Promise<void> {
+  const response = await erpFetch(account, `${REQUESTS_PATH}${encodeURIComponent(id)}/reject/`, {
     method: "POST",
   });
   if (!response.ok) {

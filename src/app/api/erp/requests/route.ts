@@ -1,9 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthorizedManager } from "@/lib/auth/require-manager";
-import {
-  isErpConfigured,
-  listMyPendingRequests,
-} from "@/lib/integrations/vandmark/erp-client";
+import { requireErpAccount } from "@/lib/integrations/vandmark/account";
+import { ErpError, listMyPendingRequests } from "@/lib/integrations/vandmark/erp-client";
 import { requestDbError } from "@/lib/integrations/vandmark/requests";
 
 export const maxDuration = 60;
@@ -20,12 +18,10 @@ export async function GET() {
       { status: auth.reason === "unauthenticated" ? 401 : 403 }
     );
   }
-  if (!isErpConfigured(auth.manager)) {
-    return NextResponse.json({ error: "ERP login is not set up for your team yet." }, { status: 503 });
-  }
 
   try {
-    const requests = await listMyPendingRequests();
+    const account = await requireErpAccount(auth.supabase, auth.manager);
+    const requests = await listMyPendingRequests(account);
     if (requests.length === 0) return NextResponse.json({ requests });
 
     const { data, error } = await auth.supabase
@@ -43,7 +39,7 @@ export async function GET() {
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Could not load ERP requests." },
-      { status: 502 }
+      { status: err instanceof ErpError && err.httpStatus === 503 ? 503 : 502 }
     );
   }
 }

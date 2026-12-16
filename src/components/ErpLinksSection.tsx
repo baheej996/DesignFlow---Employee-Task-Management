@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2, Link2, RefreshCw } from "lucide-react";
 import { DesignerAvatar } from "./ui/Badges";
+import { ErpLoginForm } from "./ErpLoginForm";
 import { bestNameMatch } from "@/lib/integrations/vandmark/match";
 import type { Designer } from "@/lib/types";
 
@@ -16,6 +17,8 @@ interface ErpStatus {
   configured: boolean;
   connected: boolean;
   employees: ErpEmployee[];
+  username: string | null;
+  saved: boolean;
   error: string | null;
 }
 
@@ -55,6 +58,8 @@ export function ErpLinksSection({
             configured: false,
             connected: false,
             employees: [],
+            username: null,
+            saved: false,
             error: "Could not check the ERP connection.",
           });
         }
@@ -117,11 +122,10 @@ export function ErpLinksSection({
           <Link2 className="h-4.5 w-4.5 text-indigo-600" />
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              Company ERP Links
+              Company ERP
             </h2>
             <p className="text-xs text-slate-500">
-              Who each team member is assigned as when a task is also added to
-              erp.vandmark.com.
+              Your ERP login, and who each team member is on erp.vandmark.com.
             </p>
           </div>
         </div>
@@ -154,15 +158,20 @@ export function ErpLinksSection({
         </div>
       </div>
 
+      {status ? (
+        <ErpLoginForm
+          username={status.username}
+          saved={status.saved}
+          onChanged={() => {
+            setLoading(true);
+            setReloadKey((k) => k + 1);
+          }}
+        />
+      ) : null}
+
       {!loading && status?.error ? (
         <div className="mx-5 mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
           {status.error}
-          {!status.configured ? (
-            <span className="block mt-1 text-amber-800">
-              Add VANDMARK_ERP_USERNAME and VANDMARK_ERP_PASSWORD in Vercel →
-              Project Settings → Environment Variables, then redeploy.
-            </span>
-          ) : null}
         </div>
       ) : null}
 
