@@ -5,6 +5,9 @@
  * conditional update, so parallel requests can never create it twice, and a
  * task that is "synced" is never sent again. Edits in DesignFlow are not
  * copied to the ERP.
+ *
+ * A task approved from an ERP task request carries that request's id; creating
+ * it on the ERP is also what accepts the request there.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getDueTime, getWorkSource } from "@/lib/types";
@@ -12,6 +15,7 @@ import {
   ErpError,
   createErpTask,
   findErpCompanyId,
+  getErpTaskRequest,
   isErpConfigured,
   type ErpTaskInput,
 } from "./erp-client";
@@ -67,6 +71,7 @@ interface TaskRow {
   designer_id: string | null;
   external_idempotency_key: string;
   external_sync_status: string;
+  erp_request_id?: string | null;
   designer: { name: string; erp_employee_id: string | null } | null;
 }
 
@@ -161,17 +166,44 @@ export async function syncTaskToErp(
     designer: task.designer.name,
     erpEmployeeId: task.designer.erp_employee_id,
     type: isInhouse ? "inhouse" : "project",
+    ...(task.erp_request_id ? { erpRequestId: task.erp_request_id } : {}),
   };
 
   try {
+    // Re-read the request first: it may have been handled since, either on the
+    // ERP itself or by an earlier attempt whose reply never arrived.
+    const request = task.erp_request_id ? await getErpTaskRequest(task.erp_request_id) : null;
+    if (request?.status === "ACCEPTED") {
+      await supabase
+        .from("tasks")
+        .update({
+          external_sync_status: "synced",
+          external_sync_error: null,
+          external_synced_at: new Date().toISOString(),
+        })
+        .eq("id", task.id);
+      await log(supabase, task, "synced", {
+        message: "The request was already accepted on the ERP; no task was created.",
+        summary,
+      });
+      return { status: "already_synced" };
+    }
+    if (request && request.status !== "PENDING") {
+      throw new ErpError(
+        `The ERP request is no longer pending (${request.status.toLowerCase() || "unknown status"}).`
+      );
+    }
+
     const input: ErpTaskInput = {
       // The work title; older tasks without one fall back to the description.
       title: task.title?.trim() || task.description,
       dueDate: task.due_date || teamToday(),
       dueTime: task.due_date ? dueTime : "",
       assignedTo: task.designer.erp_employee_id,
-      priority: erpPriorityFor(task.due_date, dueTime),
+      // A request keeps the priority the designer asked for.
+      priority: request?.priority ?? erpPriorityFor(task.due_date, dueTime),
       companyId: isInhouse ? await findErpCompanyId(INHOUSE_COMPANY) : null,
+      ...(request ? { description: task.description, taskRequestId: request.id } : {}),
     };
     const externalTaskId = await createErpTask(input);
 

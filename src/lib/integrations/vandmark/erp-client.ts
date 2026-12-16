@@ -4,8 +4,9 @@
  *
  * Minimal client for the Vandmark ERP backend (erp.backend.vandmark.com).
  *
- * It only ever signs in, reads the employee and company lists, and CREATES
- * tasks. It never edits or deletes anything on the ERP.
+ * It signs in, reads employees, companies and task requests, CREATES tasks
+ * (which accepts a task request when one is given) and rejects task requests.
+ * It never edits or deletes tasks on the ERP.
  *
  * Configuration (set in Vercel → Project → Settings → Environment Variables):
  *   VANDMARK_ERP_USERNAME   ERP login username (required)
@@ -13,6 +14,10 @@
  *   VANDMARK_ERP_API_URL    defaults to https://erp.backend.vandmark.com/api/v1/
  */
 
+import type { ErpTaskRequest } from "@/lib/types";
+
+/** The ERP's web app, used for links to request attachments. */
+const ERP_SITE_URL = "https://www.erp.vandmark.com";
 const DEFAULT_API_URL = "https://erp.backend.vandmark.com/api/v1/";
 const REQUEST_TIMEOUT_MS = 15_000;
 
@@ -41,6 +46,9 @@ export interface ErpTaskInput {
   priority: "URGENT" | "HIGH" | "MEDIUM" | "LOW";
   /** Set for in-house tasks; omitted for project (outsource) tasks. */
   companyId: string | null;
+  description?: string;
+  /** Task request this task answers; the ERP marks that request as accepted. */
+  taskRequestId?: string | null;
 }
 
 function apiUrl(): string {
@@ -263,10 +271,12 @@ export async function createErpTask(input: ErpTaskInput): Promise<string | null>
   // Same fields the ERP's own New Task form sends.
   const form = new FormData();
   form.append("title", input.title);
+  // How the ERP's own approval form accepts a request: there is no separate call.
+  if (input.taskRequestId) form.append("task_request_id", input.taskRequestId);
   if (input.companyId) form.append("company", input.companyId);
   form.append("due_date", input.dueDate);
   form.append("due_time", input.dueTime);
-  form.append("description", "");
+  form.append("description", input.description ?? "");
   form.append("assigned_to", input.assignedTo);
   form.append("priority", input.priority);
   form.append("status", "PENDING");
@@ -281,4 +291,143 @@ export async function createErpTask(input: ErpTaskInput): Promise<string | null>
   const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;
   const id = str(data?.id) || str((data?.data as Record<string, unknown> | undefined)?.id);
   return id || null;
+}
+
+const REQUESTS_PATH = "projects/task-requests/";
+const MAX_REQUEST_PAGES = 20;
+
+/** Id of a related record the ERP returns either as an object or as a plain id. */
+function refId(value: unknown): string {
+  return value && typeof value === "object"
+    ? str((value as Record<string, unknown>).id)
+    : str(value);
+}
+
+function toPriority(value: unknown): ErpTaskInput["priority"] {
+  const p = str(value).toUpperCase();
+  return p === "URGENT" || p === "HIGH" || p === "LOW" ? p : "MEDIUM";
+}
+
+function toTaskRequest(row: Record<string, unknown>): ErpTaskRequest {
+  const description = str(row.description);
+  const answer = str(row.clarification_answer);
+  const dueDate = str(row.due_date).slice(0, 10);
+  return {
+    id: str(row.id),
+    title: str(row.title),
+    // As in the ERP, an answered clarification becomes part of the description.
+    description:
+      answer && !description.includes(answer)
+        ? [description, answer].filter(Boolean).join("\n")
+        : description,
+    priority: toPriority(row.priority),
+    dueDate: /^\d{4}-\d{2}-\d{2}$/.test(dueDate) ? dueDate : null,
+    status: str(row.status).toUpperCase(),
+    employeeId: refId(row.employee) || str(row.employee_id),
+    employeeName: str(row.employee_name) || "Unknown",
+    approverId: refId(row.approver) || str(row.approver_id),
+    createdAt: str(row.created_at) || null,
+    attachments: (Array.isArray(row.attachments) ? row.attachments : [])
+      .map((a) => str((a as Record<string, unknown> | null)?.file))
+      .filter(Boolean)
+      .map((file) => {
+        const name = file.split("?")[0].split("/").pop() || "file";
+        return {
+          name,
+          url: `${ERP_SITE_URL}/file-viewer?file=${encodeURIComponent(file)}&name=${encodeURIComponent(name)}`,
+        };
+      }),
+  };
+}
+
+let cachedMyEmployeeId: string | null = null;
+
+/** ERP employee id of the account DesignFlow signs in with. */
+async function getMyEmployeeId(): Promise<string> {
+  if (cachedMyEmployeeId) return cachedMyEmployeeId;
+  const response = await erpFetch("hrm/employees/me/");
+  if (!response.ok) {
+    throw new ErpError(
+      `Could not find the ERP login's employee profile (${await describeFailure(response)}).`,
+      response.status
+    );
+  }
+  const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+  const id = str(data?.id) || refId(data?.data);
+  if (!id) throw new ErpError("The ERP login has no employee profile.");
+  cachedMyEmployeeId = id;
+  return id;
+}
+
+/** Requests waiting for approval by the account DesignFlow signs in with, oldest first. */
+export async function listMyPendingRequests(): Promise<ErpTaskRequest[]> {
+  const me = await getMyEmployeeId();
+  const found = new Map<string, ErpTaskRequest>();
+  for (let page = 1; page <= MAX_REQUEST_PAGES; page += 1) {
+    const response = await erpFetch(`${REQUESTS_PATH}?status=PENDING&page=${page}`);
+    if (!response.ok) {
+      throw new ErpError(
+        `Could not load ERP task requests (${await describeFailure(response)}).`,
+        response.status
+      );
+    }
+    const data: unknown = await response.json().catch(() => null);
+    for (const row of listFrom(data)) {
+      const request = toTaskRequest(row);
+      if (request.id && request.status === "PENDING" && request.approverId === me) {
+        found.set(request.id, request);
+      }
+    }
+    if (Array.isArray(data) || !(data as { next?: unknown } | null)?.next) break;
+  }
+  return [...found.values()].sort((a, b) =>
+    (a.createdAt ?? "").localeCompare(b.createdAt ?? "")
+  );
+}
+
+/** One request with its current ERP status. */
+export async function getErpTaskRequest(id: string): Promise<ErpTaskRequest> {
+  const response = await erpFetch(`${REQUESTS_PATH}${encodeURIComponent(id)}/`);
+  if (!response.ok) {
+    throw new ErpError(
+      response.status === 404
+        ? "This request no longer exists on the ERP."
+        : `Could not load the ERP request (${await describeFailure(response)}).`,
+      response.status
+    );
+  }
+  const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+  const nested = data?.data;
+  const request = toTaskRequest(
+    nested && typeof nested === "object" ? (nested as Record<string, unknown>) : data ?? {}
+  );
+  if (!request.id) throw new ErpError("The ERP returned an unreadable request.");
+  return request;
+}
+
+/** Loads a request and makes sure this account may still approve or reject it. */
+export async function requireMyPendingRequest(id: string): Promise<ErpTaskRequest> {
+  const [me, request] = await Promise.all([getMyEmployeeId(), getErpTaskRequest(id)]);
+  if (request.approverId !== me) {
+    throw new ErpError("This request was sent to another approver.", 403);
+  }
+  if (request.status !== "PENDING") {
+    throw new ErpError(
+      `This request is no longer pending on the ERP (${request.status.toLowerCase() || "unknown status"}).`,
+      409
+    );
+  }
+  return request;
+}
+
+export async function rejectErpTaskRequest(id: string): Promise<void> {
+  const response = await erpFetch(`${REQUESTS_PATH}${encodeURIComponent(id)}/reject/`, {
+    method: "POST",
+  });
+  if (!response.ok) {
+    throw new ErpError(
+      `The ERP did not reject the request (${await describeFailure(response)}).`,
+      response.status
+    );
+  }
 }

@@ -179,6 +179,8 @@ export interface TaskItem extends TaskReviewFields {
   due_time?: string | null;
   /** Whether this task is also created on the company ERP (migration 0010). */
   sync_to_erp?: boolean;
+  /** ERP task request this task was approved from (migration 0013). */
+  erp_request_id?: string | null;
   is_completed: boolean;
   completed_at: string | null;
   created_by: string | null;
@@ -196,6 +198,22 @@ export interface TaskItem extends TaskReviewFields {
     color_token: ColorToken;
     is_active: boolean;
   } | null;
+}
+
+/** A task a designer requested on the ERP, waiting for approval. */
+export interface ErpTaskRequest {
+  id: string;
+  title: string;
+  description: string;
+  priority: "URGENT" | "HIGH" | "MEDIUM" | "LOW";
+  dueDate: string | null;
+  status: string;
+  /** ERP employee who made the request. */
+  employeeId: string;
+  employeeName: string;
+  approverId: string;
+  createdAt: string | null;
+  attachments: { name: string; url: string }[];
 }
 
 export type ReviewEventType =

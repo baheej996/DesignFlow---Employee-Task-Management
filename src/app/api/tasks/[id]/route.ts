@@ -202,18 +202,20 @@ export async function PATCH(
     );
   }
 
-  // A task already created on the ERP stays marked as such.
+  // A task already created on the ERP, or approved from an ERP request (which
+  // would otherwise stay pending there), stays marked as such.
   if (updates.sync_to_erp === false) {
     const { data: current } = await auth.supabase
       .from("tasks")
-      .select("external_sync_status")
+      // `*` keeps this working before migration 0013 adds erp_request_id.
+      .select("*")
       .eq("id", id)
       .maybeSingle();
-    if (current?.external_sync_status === "synced") {
+    if (current?.external_sync_status === "synced" || current?.erp_request_id) {
       delete updates.sync_to_erp;
       if (Object.keys(updates).length === 0) {
         return NextResponse.json(
-          { error: "This task is already on the ERP; it can't be made DesignFlow-only." },
+          { error: "This task is linked to the ERP; it can't be made DesignFlow-only." },
           { status: 400 }
         );
       }

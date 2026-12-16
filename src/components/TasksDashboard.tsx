@@ -23,6 +23,7 @@ import { ExportDailyReportModal } from "./ExportDailyReportModal";
 import { TaskReviewModal } from "./TaskReviewModal";
 import { UnassignedTasksPanel } from "./UnassignedTasksPanel";
 import { DueSoonPanel } from "./DueSoonPanel";
+import { ErpRequestsPanel } from "./ErpRequestsPanel";
 import {
   DesignerAvatar,
   DueDateBadge,
@@ -324,6 +325,27 @@ export function TasksDashboard({
           : `${designerNames.length} designers`
       }.${erpNote ? ` ${erpNote.text}` : ""}`,
     });
+  }
+
+  function handleRequestApproved(task: TaskItem, warning: string | null) {
+    setTasks((prev) => [task, ...prev.filter((t) => t.id !== task.id)]);
+    router.refresh();
+    const designerName = task.designer?.name ?? "the designer";
+    if (task.external_sync_status === "synced") {
+      showToast({
+        tone: warning ? "warning" : "success",
+        title: "Request Approved",
+        detail: warning || `Assigned to ${designerName} and accepted on the ERP.`,
+      });
+    } else {
+      showToast({
+        tone: "error",
+        title: "Not Accepted on ERP Yet",
+        detail: `Saved for ${designerName}, but the ERP step failed: ${
+          task.external_sync_error || "unknown error"
+        } Retry from the task's ERP badge.`,
+      });
+    }
   }
 
   /** Summary of how tasks marked "Add to ERP" fared, or null if none were. */
@@ -1279,6 +1301,18 @@ export function TasksDashboard({
           unassignedTasks.length > 0 ? "order-first xl:order-none" : ""
         }`}
       >
+        <ErpRequestsPanel
+          designers={designers}
+          formatDate={formatDate}
+          onApproved={handleRequestApproved}
+          onRejected={(request) =>
+            showToast({
+              tone: "info",
+              title: "Request Rejected",
+              detail: `"${request.title}" was rejected on the ERP.`,
+            })
+          }
+        />
         <UnassignedTasksPanel
           tasks={unassignedTasks}
           designers={designers}
