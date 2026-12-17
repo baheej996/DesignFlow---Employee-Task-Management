@@ -8,6 +8,7 @@ import { PendingApprovalView } from "@/components/PendingApprovalView";
 import { getAuthorizedManager } from "@/lib/auth/require-manager";
 import { daysAgoDateString, loadTasks, previousDateString } from "@/lib/tasks/load";
 import type { Designer } from "@/lib/types";
+import { getRenderTime } from "@/lib/render-time";
 
 /** Completed tasks are listed this far back; pending ones always are. */
 const COMPLETED_DAYS = 30;
@@ -52,6 +53,7 @@ async function DesignerBoardContent() {
 
   return (
     <AppShell
+      renderedAt={getRenderTime()}
       managerName={auth.manager.full_name || "Manager"}
       managerEmail={auth.manager.email || auth.email}
       teamName={auth.teamName}

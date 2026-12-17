@@ -15,6 +15,7 @@ import {
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { loadTasks } from "@/lib/tasks/load";
 import type { Designer, ReviewEvent } from "@/lib/types";
+import { getRenderTime } from "@/lib/render-time";
 
 export default function PerformancePage() {
   return (
@@ -66,6 +67,7 @@ async function PerformanceContent() {
 
   return (
     <AppShell
+      renderedAt={getRenderTime()}
       managerName={auth.manager.full_name || "Manager"}
       managerEmail={auth.manager.email || auth.email}
       teamName={auth.teamName}

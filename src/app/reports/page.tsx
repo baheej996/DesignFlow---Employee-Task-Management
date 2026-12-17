@@ -8,6 +8,7 @@ import { PendingApprovalView } from "@/components/PendingApprovalView";
 import { getAuthorizedManager } from "@/lib/auth/require-manager";
 import { loadTasks } from "@/lib/tasks/load";
 import type { Designer } from "@/lib/types";
+import { getRenderTime } from "@/lib/render-time";
 
 export default function ReportsPage() {
   return (
@@ -47,6 +48,7 @@ async function ReportsContent() {
 
   return (
     <AppShell
+      renderedAt={getRenderTime()}
       managerName={auth.manager.full_name || "Manager"}
       managerEmail={auth.manager.email || auth.email}
       teamName={auth.teamName}

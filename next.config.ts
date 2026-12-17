@@ -4,6 +4,13 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    // Reuse a page loaded in the last few minutes when going back to it, so it shows at
+    // once. AppShell then refreshes it in the background (see `renderedAt`).
+    staleTimes: {
+      dynamic: 300,
+    },
+  },
   turbopack: {
     rules: {
       "*.css": {

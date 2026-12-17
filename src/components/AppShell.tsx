@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   BarChart3,
@@ -41,6 +41,8 @@ interface AppShellProps {
   isOwner?: boolean;
   /** Use the full page width with slimmer side padding (task dashboard). */
   wide?: boolean;
+  /** Server time of this page load (`Date.now()`), so a reused copy can be refreshed. */
+  renderedAt?: number;
   children: React.ReactNode;
 }
 
@@ -74,6 +76,16 @@ function isActivePath(pathname: string, href: string) {
     : pathname === href || pathname.startsWith(`${href}/`);
 }
 
+/** A page whose data is older than this when shown is refreshed in the background. */
+const STALE_AFTER_MS = 10_000;
+/**
+ * Smallest gap seen between this device's clock and a page's server time. It stands for
+ * clock difference plus delivery time, so a page's age is its gap minus this.
+ */
+let smallestGap = Infinity;
+/** Last background refresh of each path, so a page is never refreshed over and over. */
+const lastRefresh = new Map<string, number>();
+
 export function AppShell({
   managerName,
   managerEmail,
@@ -81,6 +93,7 @@ export function AppShell({
   teamName = "Team Workload Hub",
   isOwner = false,
   wide = false,
+  renderedAt,
   children,
 }: AppShellProps) {
   const NAV_ITEMS =
@@ -90,6 +103,7 @@ export function AppShell({
         ? [...MANAGER_NAV_ITEMS, OWNER_NAV_ITEM]
         : MANAGER_NAV_ITEMS;
   const pathname = usePathname();
+  const router = useRouter();
   const inbox = useManagerInboxState(variant === "manager");
   /** Items waiting for the manager, by menu link. */
   const waiting: Record<string, number> =
@@ -103,6 +117,20 @@ export function AppShell({
     useState<BeforeInstallPromptEvent | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+
+  // Going back to a recent page reuses its stored copy (or one fetched ahead of time), so it
+  // shows at once. When that copy isn't fresh, fetch the latest in the background; the page
+  // stays on screen meanwhile.
+  useEffect(() => {
+    if (renderedAt === undefined) return;
+    const now = Date.now();
+    const gap = now - renderedAt;
+    smallestGap = Math.min(smallestGap, gap);
+    if (gap - smallestGap <= STALE_AFTER_MS) return;
+    if (now - (lastRefresh.get(pathname) ?? 0) <= STALE_AFTER_MS) return;
+    lastRefresh.set(pathname, now);
+    router.refresh();
+  }, [pathname, renderedAt, router]);
 
   useEffect(() => {
     function handleBeforeInstallPrompt(e: Event) {

@@ -7,6 +7,7 @@ import { PageLoadingSkeleton } from "@/components/PageLoadingSkeleton";
 import { PendingApprovalView } from "@/components/PendingApprovalView";
 import { getAuthorizedManager } from "@/lib/auth/require-manager";
 import type { Designer } from "@/lib/types";
+import { getRenderTime } from "@/lib/render-time";
 
 export default function ErpRequestsPage() {
   return (
@@ -43,6 +44,7 @@ async function ErpRequestsContent() {
 
   return (
     <AppShell
+      renderedAt={getRenderTime()}
       managerName={auth.manager.full_name || "Manager"}
       managerEmail={auth.manager.email || auth.email}
       teamName={auth.teamName}

@@ -16,6 +16,7 @@ import {
   previousDateString,
 } from "@/lib/tasks/load";
 import type { Designer, ReviewEvent } from "@/lib/types";
+import { getRenderTime } from "@/lib/render-time";
 
 export default function HomePage() {
   return (
@@ -56,6 +57,7 @@ async function HomeContent() {
 
       return (
         <AppShell
+          renderedAt={getRenderTime()}
           variant="designer"
           managerName={auth.designer.name}
           managerEmail={auth.email}
@@ -105,6 +107,7 @@ async function HomeContent() {
 
   return (
     <AppShell
+      renderedAt={getRenderTime()}
       managerName={auth.manager.full_name || "Manager"}
       managerEmail={auth.manager.email || auth.email}
       teamName={auth.teamName}

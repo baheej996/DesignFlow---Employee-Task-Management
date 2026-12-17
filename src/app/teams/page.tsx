@@ -6,6 +6,7 @@ import { PageLoadingSkeleton } from "@/components/PageLoadingSkeleton";
 import { TeamsAdmin } from "@/components/TeamsAdmin";
 import { getAuthorizedManager } from "@/lib/auth/require-manager";
 import type { LeadInvite, ManagerProfile, Team } from "@/lib/types";
+import { getRenderTime } from "@/lib/render-time";
 
 export default function TeamsPage() {
   return (
@@ -45,6 +46,7 @@ async function TeamsContent() {
 
   return (
     <AppShell
+      renderedAt={getRenderTime()}
       managerName={auth.manager.full_name || "Manager"}
       managerEmail={auth.manager.email || auth.email}
       teamName={auth.teamName}

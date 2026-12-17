@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { EditTaskModal } from "./EditTaskModal";
 import {
   DesignerAvatar,
@@ -60,7 +60,6 @@ export function DesignerBoard({
   const [busyTaskIds, setBusyTaskIds] = useState<Record<string, boolean>>({});
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
   const { toast, showToast, dismissToast } = useToast();
-  const hasMountedRef = useRef(false);
   const boardRef = useRef<HTMLDivElement>(null);
   /** Phones only: the column nearest the left edge. */
   const [currentColumn, setCurrentColumn] = useState(0);
@@ -69,12 +68,6 @@ export function DesignerBoard({
     setPrevInitialTasks(initialTasks);
     setTasks(initialTasks);
   }
-
-  // Re-sync when Next.js restores this page from its cache.
-  useEffect(() => {
-    if (hasMountedRef.current) router.refresh();
-    else hasMountedRef.current = true;
-  }, [router]);
 
   const columns = useMemo(
     () =>

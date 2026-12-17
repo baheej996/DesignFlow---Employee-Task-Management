@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   ChevronLeft,
@@ -82,7 +82,6 @@ export function TasksDashboard({
   const [loadedFrom, setLoadedFrom] = useState<string | null>(historyStartDate);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const designers = initialDesigners;
-  const hasMountedRef = useRef(false);
 
   if (initialTasks !== prevInitialTasks) {
     setPrevInitialTasks(initialTasks);
@@ -137,14 +136,9 @@ export function TasksDashboard({
     }
   }
 
-  // Re-sync when restored from Next.js <Activity> cache or browser bfcache
+  // Re-sync when restored from the browser's back/forward cache. Pages reused by Next.js
+  // itself are refreshed by AppShell.
   useEffect(() => {
-    if (hasMountedRef.current) {
-      router.refresh();
-    } else {
-      hasMountedRef.current = true;
-    }
-
     function handlePageShow(event: PageTransitionEvent) {
       if (event.persisted) {
         router.refresh();
