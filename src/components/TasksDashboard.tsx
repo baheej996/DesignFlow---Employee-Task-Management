@@ -640,6 +640,16 @@ export function TasksDashboard({
         </button>
       </div>
 
+      {/* Phones: deadlines right under the totals; the side panels are hidden there. */}
+      <DueSoonPanel
+        compact
+        className="md:hidden"
+        tasks={tasks}
+        busyTaskIds={busyTaskIds}
+        onToggleComplete={handleToggleComplete}
+        onOpenTask={setReviewingTask}
+      />
+
       {loadedFrom ? (
         <div
           className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-xs ${
@@ -1296,7 +1306,7 @@ export function TasksDashboard({
       </div>
 
       <aside
-        className={`flex flex-col gap-4 xl:sticky xl:top-6 xl:max-h-[calc(100vh-3rem)] ${
+        className={`max-md:hidden flex flex-col gap-4 xl:sticky xl:top-6 xl:max-h-[calc(100vh-3rem)] ${
           unassignedTasks.length > 0 ? "order-first xl:order-none" : ""
         }`}
       >
