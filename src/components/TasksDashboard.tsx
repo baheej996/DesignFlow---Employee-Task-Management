@@ -516,8 +516,8 @@ export function TasksDashboard({
   return (
     <div className="space-y-6">
       {/* Page Title & Actions */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-        <div>
+      <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-stretch lg:flex-row lg:items-center">
+        <div className="min-w-0">
           <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
             {teamName} Tasks
           </h1>
@@ -526,20 +526,18 @@ export function TasksDashboard({
           </p>
         </div>
 
-        {/* One row on phones: short labels, then icon-only Export and Add. */}
-        <div className="flex items-center gap-2 sm:flex-wrap sm:gap-2.5 sm:self-start lg:self-auto">
+        {/* Phones show icons only; ERP and Unassigned are in the bottom bar there. */}
+        <div className="flex shrink-0 items-center gap-2 sm:flex-wrap sm:gap-2.5 sm:self-start lg:self-auto">
           <PageButton
             href="/erp-requests"
             icon={ClipboardCheck}
             label="ERP Requests"
-            shortLabel="ERP"
             count={erpRequests.length}
           />
           <PageButton
             href="/unassigned"
             icon={Inbox}
             label="Unassigned Tasks"
-            shortLabel="Unassigned"
             count={unassignedTasks.length}
           />
           <button
@@ -1449,25 +1447,21 @@ function PageButton({
   href,
   icon: Icon,
   label,
-  shortLabel,
   count,
 }: {
   href: string;
   icon: typeof Inbox;
   label: string;
-  /** Used on phones. */
-  shortLabel: string;
   count: number;
 }) {
   return (
     <Link
       href={href}
       aria-label={count > 0 ? `${label}: ${count}` : label}
-      className="inline-flex h-11 min-w-0 flex-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-2 sm:h-auto sm:flex-none sm:gap-2 sm:px-3.5 sm:py-2 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-colors"
+      className="hidden sm:inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-colors"
     >
-      <Icon className="h-4 w-4 shrink-0 text-slate-500 max-[359px]:hidden" />
-      <span className="sm:hidden">{shortLabel}</span>
-      <span className="hidden sm:inline">{label}</span>
+      <Icon className="h-4 w-4 text-slate-500" />
+      <span>{label}</span>
       {count > 0 ? (
         <span className="inline-flex min-w-5 justify-center rounded-full bg-amber-100 px-1.5 text-xs font-semibold text-amber-800">
           {count}

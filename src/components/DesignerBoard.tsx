@@ -61,6 +61,9 @@ export function DesignerBoard({
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
   const { toast, showToast, dismissToast } = useToast();
   const hasMountedRef = useRef(false);
+  const boardRef = useRef<HTMLDivElement>(null);
+  /** Phones only: the column nearest the left edge. */
+  const [currentColumn, setCurrentColumn] = useState(0);
 
   if (initialTasks !== prevInitialTasks) {
     setPrevInitialTasks(initialTasks);
@@ -125,6 +128,30 @@ export function DesignerBoard({
     }
   }
 
+  function trackColumn() {
+    const board = boardRef.current;
+    if (!board) return;
+    const lefts = [...board.children].map((c) =>
+      Math.abs((c as HTMLElement).offsetLeft - board.offsetLeft - board.scrollLeft)
+    );
+    setCurrentColumn(
+      // The last columns can't reach the left edge, so the end counts as the last one.
+      board.scrollLeft > 0 && board.scrollLeft + board.clientWidth >= board.scrollWidth - 2
+        ? lefts.length - 1
+        : lefts.indexOf(Math.min(...lefts))
+    );
+  }
+
+  function showColumn(index: number) {
+    const board = boardRef.current;
+    const column = board?.children[index] as HTMLElement | undefined;
+    if (!board || !column) return;
+    board.scrollTo({ left: column.offsetLeft - board.offsetLeft, behavior: "smooth" });
+    // Back to the top of the lists when already scrolled down past it (112px: header + names).
+    const top = board.getBoundingClientRect().top - 112;
+    if (top < 0) window.scrollBy({ top, behavior: "smooth" });
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
@@ -165,17 +192,43 @@ export function DesignerBoard({
           No team members yet. Add them on the My Team page.
         </p>
       ) : (
+        <>
+        {columns.length > 1 ? (
+          <nav
+            aria-label="Jump to a team member"
+            className="sm:hidden sticky top-14 z-20 -mx-3 mb-0 flex gap-2 overflow-x-auto bg-slate-50 px-3 py-2 [scrollbar-width:none]"
+          >
+            {columns.map(({ designer, pending }, index) => (
+              <button
+                key={designer.id}
+                type="button"
+                aria-current={index === currentColumn ? "true" : undefined}
+                onClick={() => showColumn(index)}
+                className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium cursor-pointer ${
+                  index === currentColumn
+                    ? "border-indigo-300 bg-indigo-50 text-indigo-700"
+                    : "border-slate-300 bg-white text-slate-700"
+                }`}
+              >
+                <span className="max-w-28 truncate">{designer.name}</span>
+                {pending > 0 ? <span className="font-semibold text-amber-700">{pending}</span> : null}
+              </button>
+            ))}
+          </nav>
+        ) : null}
         <div
+          ref={boardRef}
+          onScroll={trackColumn}
           role="region"
           aria-label="Tasks by team member"
           tabIndex={0}
-          className="flex snap-x gap-4 overflow-x-auto pb-3 items-start focus-visible:outline-2 focus-visible:outline-indigo-500"
+          className="max-sm:!mt-2 flex snap-x gap-4 overflow-x-auto pb-3 items-start focus-visible:outline-2 focus-visible:outline-indigo-500"
         >
           {columns.map(({ designer, pending, visible }) => (
             <section
               key={designer.id}
               aria-labelledby={`board-${designer.id}`}
-              className="flex w-72 shrink-0 grow snap-start flex-col rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden max-h-[calc(100dvh-13rem)] min-h-40 sm:max-w-md"
+              className="flex w-72 shrink-0 grow snap-start flex-col rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden sm:max-h-[calc(100dvh-13rem)] min-h-40 sm:max-w-md"
             >
               <div className="flex items-center gap-2.5 border-b border-slate-200 px-4 py-3">
                 <DesignerAvatar name={designer.name} color={designer.color_token} />
@@ -246,6 +299,7 @@ export function DesignerBoard({
             </section>
           ))}
         </div>
+        </>
       )}
 
       {editingTask ? (

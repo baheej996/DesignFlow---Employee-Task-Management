@@ -115,6 +115,8 @@ export function AddTaskForm({
   const [formError, setFormError] = useState<string | null>(null);
   // Rows whose description is being written from an attached file.
   const [describingRows, setDescribingRows] = useState<string[]>([]);
+  // On phones, jumping to the title would hide the first fields and open the keyboard.
+  const [focusTitle] = useState(() => !window.matchMedia("(max-width: 639px)").matches);
   const focusRowId = useRef<string | null>(null);
 
   function setDescribing(rowId: string, busy: boolean) {
@@ -291,7 +293,7 @@ export function AddTaskForm({
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-3xl max-h-[calc(100dvh-2rem)] flex flex-col bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden"
       >
-        <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-slate-200">
+        <div className="flex items-start justify-between gap-4 px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-200">
           <div>
             <h2
               id="add-task-title"
@@ -299,7 +301,7 @@ export function AddTaskForm({
             >
               Assign New Tasks
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="hidden sm:block text-xs text-slate-500 mt-0.5">
               Add one task or several at once. Each task can go to a different
               team member and be marked as in-house or outsourced work.
             </p>
@@ -320,7 +322,7 @@ export function AddTaskForm({
           onSubmit={handleSubmit}
           className="flex flex-col min-h-0 flex-1"
         >
-          <div className="p-6 space-y-4 overflow-y-auto">
+          <div className="p-4 sm:p-6 space-y-4 overflow-y-auto">
             {formError ? (
               <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
                 <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
@@ -572,7 +574,8 @@ export function AddTaskForm({
                         />
                       </div>
 
-                      <div className="min-w-0">
+                      {/* Phones show the time once there is a date to go with it. */}
+                      <div className={`min-w-0 ${row.dueDate ? "" : "max-sm:hidden"}`}>
                         <label
                           htmlFor={`task-due-time-${id}`}
                           className="block text-xs font-medium text-slate-700 mb-1.5"
@@ -610,7 +613,7 @@ export function AddTaskForm({
                         type="text"
                         required
                         maxLength={MAX_TITLE_LENGTH}
-                        autoFocus={index === 0}
+                        autoFocus={index === 0 && focusTitle}
                         value={row.title}
                         onChange={(e) => updateRow(id, { title: e.target.value })}
                         placeholder="e.g. Diwali sale poster"

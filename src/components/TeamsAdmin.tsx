@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { LeadInvites } from "./LeadInvites";
+import { ActionSheet } from "./ui/ActionSheet";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
 import { ToastPopup, useToast } from "./ui/Toast";
 import { formatDate } from "@/lib/format-date";
@@ -198,7 +199,11 @@ export function TeamsAdmin({
             return (
               <li
                 key={team.id}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4"
+                className={`flex sm:flex-row sm:items-center justify-between gap-3 px-5 py-4 ${
+                  isEditing || confirmResetId === team.id
+                    ? "flex-col"
+                    : "items-center max-sm:pr-2"
+                }`}
               >
                 {isEditing ? (
                   <input
@@ -249,10 +254,21 @@ export function TeamsAdmin({
                     </>
                   ) : (
                     <>
+                      <ActionSheet
+                        title={team.name}
+                        className="sm:hidden"
+                        actions={[
+                          {
+                            label: "Rename",
+                            onClick: () => setEditing({ id: team.id, name: team.name }),
+                          },
+                          { label: "Reset page code", onClick: () => setConfirmResetId(team.id) },
+                        ]}
+                      />
                       <button
                         type="button"
                         onClick={() => setEditing({ id: team.id, name: team.name })}
-                        className={buttonClass}
+                        className={`${buttonClass} max-sm:hidden`}
                       >
                         Rename
                       </button>
@@ -260,7 +276,7 @@ export function TeamsAdmin({
                         type="button"
                         onClick={() => setConfirmResetId(team.id)}
                         title="For a lead who forgot their page code"
-                        className={buttonClass}
+                        className={`${buttonClass} max-sm:hidden`}
                       >
                         Reset page code
                       </button>
@@ -288,9 +304,36 @@ export function TeamsAdmin({
             return (
               <li
                 key={m.user_id}
-                className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-5 py-4"
+                className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-5 py-4"
               >
-                <div className="min-w-0">
+                {!m.is_owner && renaming?.id !== m.user_id ? (
+                  <ActionSheet
+                    title={m.full_name || m.email}
+                    className="sm:hidden absolute right-2 top-2.5"
+                    actions={[
+                      {
+                        label: "Edit name",
+                        onClick: () => setRenaming({ id: m.user_id, name: m.full_name ?? "" }),
+                      },
+                      ...(m.is_active
+                        ? [
+                            {
+                              label: "Remove access",
+                              disabled: busy,
+                              onClick: () => void setAccess(m, false, null),
+                            },
+                          ]
+                        : []),
+                      {
+                        label: "Delete",
+                        danger: true,
+                        disabled: busy,
+                        onClick: () => setDeleting(m),
+                      },
+                    ]}
+                  />
+                ) : null}
+                <div className={`min-w-0 ${m.is_owner ? "" : "max-sm:pr-9"}`}>
                   <div className="flex flex-wrap items-center gap-2">
                     {renaming?.id === m.user_id ? (
                       <>
@@ -320,7 +363,7 @@ export function TeamsAdmin({
                         onClick={() => setRenaming({ id: m.user_id, name: m.full_name ?? "" })}
                         aria-label={`Edit name of ${m.full_name || m.email}`}
                         title="Edit name"
-                        className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+                        className="max-sm:hidden rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
@@ -353,7 +396,7 @@ export function TeamsAdmin({
                       onChange={(e) =>
                         setPicked((prev) => ({ ...prev, [m.user_id]: e.target.value }))
                       }
-                      className={fieldClass}
+                      className={`${fieldClass} max-sm:min-w-0 max-sm:flex-1`}
                     >
                       <option value="">Choose team…</option>
                       {teams.map((t) => (
@@ -377,7 +420,7 @@ export function TeamsAdmin({
                         type="button"
                         disabled={busy}
                         onClick={() => setAccess(m, false, null)}
-                        className={buttonClass}
+                        className={`${buttonClass} max-sm:hidden`}
                       >
                         Remove access
                       </button>
@@ -386,7 +429,7 @@ export function TeamsAdmin({
                       type="button"
                       disabled={busy}
                       onClick={() => setDeleting(m)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50 cursor-pointer"
+                      className="max-sm:hidden inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50 cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       Delete

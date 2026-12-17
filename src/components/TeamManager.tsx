@@ -12,7 +12,9 @@ import {
   UserX,
   X,
 } from "lucide-react";
+import { ActionSheet } from "./ui/ActionSheet";
 import { DesignerAvatar } from "./ui/Badges";
+import { ConfirmDialog } from "./ui/ConfirmDialog";
 import { ErpLinksSection } from "./ErpLinksSection";
 import { PageCodeSection } from "./PageCodeSection";
 import {
@@ -45,6 +47,9 @@ export function TeamManager({
   const [email, setEmail] = useState("");
   const [colorToken, setColorToken] = useState<ColorToken>("indigo");
   const [creating, setCreating] = useState(false);
+  /** Phones only: wider screens always show the form. */
+  const [addOpen, setAddOpen] = useState(initialDesigners.length === 0);
+  const [deleting, setDeleting] = useState<Designer | null>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
@@ -87,6 +92,7 @@ export function TeamManager({
       setDesigners((prev) => [...prev, data.designer!]);
       setName("");
       setEmail("");
+      setAddOpen(false);
       router.refresh();
       setFeedback({
         tone: "success",
@@ -216,10 +222,21 @@ export function TeamManager({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
-          My Team
-        </h1>
-        <p className="text-sm text-slate-500 mt-0.5">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
+            My Team
+          </h1>
+          <button
+            type="button"
+            aria-expanded={addOpen}
+            onClick={() => setAddOpen((open) => !open)}
+            className="sm:hidden inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 text-sm font-medium text-white cursor-pointer"
+          >
+            {addOpen ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+            {addOpen ? "Close" : "Add member"}
+          </button>
+        </div>
+        <p className="max-sm:hidden text-sm text-slate-500 mt-0.5">
           Manage the people you assign tasks to and the code for your locked
           pages.
         </p>
@@ -252,7 +269,11 @@ export function TeamManager({
       ) : null}
 
       {/* Add Designer Form */}
-      <section className="bg-white border border-slate-200 rounded-2xl shadow-xs p-5 sm:p-6">
+      <section
+        className={`bg-white border border-slate-200 rounded-2xl shadow-xs p-5 sm:p-6 ${
+          addOpen ? "" : "max-sm:hidden"
+        }`}
+      >
         <h2 className="text-base font-semibold text-slate-900 mb-4">
           Add New Team Member
         </h2>
@@ -432,15 +453,15 @@ export function TeamManager({
               return (
                 <div
                   key={d.id}
-                  className={`p-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                  className={`p-4 max-sm:pr-2 sm:px-6 flex items-center justify-between gap-3 ${
                     d.is_active ? "bg-white" : "bg-slate-50/70 opacity-75"
                   }`}
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
                     <DesignerAvatar name={d.name} color={d.color_token} />
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-medium text-slate-900">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="text-sm font-medium text-slate-900 break-words">
                           {d.name}
                         </span>
                         <span
@@ -453,14 +474,27 @@ export function TeamManager({
                           {d.is_active ? "Active" : "Archived"}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-500 mt-0.5">
+                      <p className="text-xs text-slate-500 mt-0.5 break-words">
                         {d.role}
                         {d.email ? ` • ${d.email}` : ""}
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 self-end sm:self-auto">
+                  <ActionSheet
+                    title={d.name}
+                    className="sm:hidden shrink-0"
+                    actions={[
+                      { label: "Edit", onClick: () => startEditing(d) },
+                      {
+                        label: d.is_active ? "Archive" : "Restore",
+                        onClick: () => handleToggleActive(d),
+                      },
+                      { label: "Delete", danger: true, onClick: () => setDeleting(d) },
+                    ]}
+                  />
+
+                  <div className="hidden sm:flex shrink-0 items-center gap-2">
                     <button
                       type="button"
                       onClick={() => startEditing(d)}
@@ -490,7 +524,7 @@ export function TeamManager({
 
                     <button
                       type="button"
-                      onClick={() => handleDeleteDesigner(d)}
+                      onClick={() => setDeleting(d)}
                       title="Delete team member (only when no tasks are assigned)"
                       className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 cursor-pointer"
                     >
@@ -513,6 +547,24 @@ export function TeamManager({
       />
 
       <PageCodeSection hasCode={hasPageCode} />
+
+      {deleting ? (
+        <ConfirmDialog
+          title={`Delete ${deleting.name}?`}
+          confirmLabel="Yes, delete"
+          busy={false}
+          onConfirm={() => {
+            setDeleting(null);
+            void handleDeleteDesigner(deleting);
+          }}
+          onCancel={() => setDeleting(null)}
+        >
+          <p>
+            This can&apos;t be undone, and only works when no tasks are assigned to them. To keep
+            their work history, use Archive instead.
+          </p>
+        </ConfirmDialog>
+      ) : null}
     </div>
   );
 }
