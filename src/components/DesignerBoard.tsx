@@ -153,9 +153,10 @@ export function DesignerBoard({
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+    <div className="space-y-4 md:space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 md:flex-nowrap md:items-end">
         <PageHeader
+          hideDescriptionOnPhones
           title="Team Board"
           description={`Each team member's assigned tasks, soonest deadline first.${
             status === "pending" ? "" : ` Completed tasks go back ${completedDays} days.`
@@ -165,7 +166,7 @@ export function DesignerBoard({
         <div
           role="group"
           aria-label="Show tasks"
-          className="inline-flex shrink-0 self-start sm:self-auto rounded-lg border border-slate-200 bg-slate-100 p-1"
+          className="inline-flex shrink-0 rounded-lg border border-slate-200 bg-slate-100 p-1"
         >
           {(["pending", "completed", "all"] as const).map((value) => (
             <button
@@ -173,7 +174,7 @@ export function DesignerBoard({
               type="button"
               aria-pressed={status === value}
               onClick={() => setStatus(value)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium capitalize transition-colors cursor-pointer ${
+              className={`rounded-md px-2.5 sm:px-3 py-1.5 text-xs font-medium capitalize transition-colors cursor-pointer ${
                 status === value
                   ? "bg-white text-slate-900 shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
