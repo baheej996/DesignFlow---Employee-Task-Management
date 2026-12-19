@@ -21,6 +21,7 @@ import {
   TASK_PRIORITIES,
   WORK_SOURCES,
   WORK_SOURCE_LABELS,
+  completedAtForDate,
   getLocalDateString,
   parseItemCount,
   type Designer,
@@ -245,6 +246,10 @@ export function AddTaskForm({
         dueTime: (row.dueDate && row.dueTime) || null,
         syncToErp: row.syncToErp,
         isCompleted,
+        // Work logged for an earlier day counts as done on that day.
+        ...(isCompleted && assignedDate < getLocalDateString()
+          ? { completedAt: completedAtForDate(assignedDate) }
+          : {}),
         idempotencyKey: row.idempotencyKey,
       });
     }

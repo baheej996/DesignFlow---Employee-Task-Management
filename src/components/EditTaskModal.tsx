@@ -10,8 +10,11 @@ import {
   MAX_ITEM_COUNT,
   MAX_TITLE_LENGTH,
   TASK_PRIORITIES,
+  completedAtForDate,
+  getCompletedDate,
   getDueTime,
   getItemCount,
+  getLocalDateString,
   getWorkSource,
   parseItemCount,
   type Designer,
@@ -48,6 +51,10 @@ export function EditTaskModal({
   // "HH:MM"; "" means end of the due day.
   const [dueTime, setDueTime] = useState(getDueTime(task));
   const [isCompleted, setIsCompleted] = useState(task.is_completed);
+  const [today] = useState(() => getLocalDateString());
+  // The day the work report lists the task on; today for a task being completed now.
+  const initialDoneDate = task.is_completed ? getCompletedDate(task) : today;
+  const [doneDate, setDoneDate] = useState(initialDoneDate);
   const [syncToErp, setSyncToErp] = useState(Boolean(task.sync_to_erp));
   const onErp = task.external_sync_status === "synced" && Boolean(task.sync_to_erp);
   const [saving, setSaving] = useState(false);
@@ -82,6 +89,21 @@ export function EditTaskModal({
       return;
     }
 
+    if (isCompleted && (!doneDate || doneDate > today)) {
+      onError("Choose the day the work was done (today or earlier).");
+      return;
+    }
+    // Sent only when the report day changes, so other edits keep the task where it is.
+    const sendDoneDate = isCompleted && doneDate !== initialDoneDate;
+    if (
+      isCompleted &&
+      doneDate < assignedDate &&
+      (sendDoneDate || assignedDate !== task.assigned_date)
+    ) {
+      onError("The Done On day cannot be before the assignment date.");
+      return;
+    }
+
     setSaving(true);
     try {
       const response = await fetch(`/api/tasks/${task.id}`, {
@@ -113,6 +135,7 @@ export function EditTaskModal({
           // Only sent when changed, so editing keeps working before migration 0010.
           ...(syncToErp !== Boolean(task.sync_to_erp) ? { syncToErp } : {}),
           isCompleted,
+          ...(sendDoneDate ? { completedAt: completedAtForDate(doneDate) } : {}),
         }),
       });
 
@@ -300,6 +323,33 @@ export function EditTaskModal({
               </span>
             </label>
           </div>
+
+          {isCompleted ? (
+            <div className="grid grid-cols-1 sm:grid-cols-[12rem_1fr] gap-x-4 gap-y-1.5 items-end">
+              <div>
+                <label
+                  htmlFor="edit-done-on"
+                  className="block text-xs font-medium text-slate-700 mb-1.5"
+                >
+                  Done On
+                </label>
+                <input
+                  id="edit-done-on"
+                  type="date"
+                  required
+                  min={assignedDate}
+                  max={today}
+                  value={doneDate}
+                  onChange={(e) => setDoneDate(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                />
+              </div>
+              <p className="text-xs text-slate-500 sm:pb-2.5">
+                The work report lists this task on this day. Change it if the work was
+                finished on an earlier day.
+              </p>
+            </div>
+          ) : null}
 
           <div>
             <span

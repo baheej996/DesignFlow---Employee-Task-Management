@@ -1,7 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getAuthorizedManager } from "@/lib/auth/require-manager";
 import { TASK_SELECT } from "@/lib/tasks/select";
-import { isDateString, loadTasks } from "@/lib/tasks/load";
+import {
+  isDateString,
+  isTimestampString,
+  loadTasks,
+  parseCompletedAt,
+} from "@/lib/tasks/load";
 import { erpDeadline, hasTimeToSend, syncTaskToErp } from "@/lib/integrations/vandmark/sync";
 import {
   MAX_BULK_TASKS,
@@ -25,7 +30,8 @@ const UUID_REGEX =
 /**
  * Lists tasks newest first. Optional query params (all inclusive):
  *   from=YYYY-MM-DD, to=YYYY-MM-DD, designerId=<uuid>
- * With no params, returns every task.
+ * and completedFrom / completedTo (ISO timestamps; To is exclusive) for tasks
+ * completed in a period. With no params, returns every task.
  */
 export async function GET(request: NextRequest) {
   const auth = await getAuthorizedManager();
@@ -40,6 +46,8 @@ export async function GET(request: NextRequest) {
   const from = params.get("from");
   const to = params.get("to");
   const designerId = params.get("designerId");
+  const completedFrom = params.get("completedFrom");
+  const completedTo = params.get("completedTo");
 
   if ((from && !isDateString(from)) || (to && !isDateString(to))) {
     return NextResponse.json(
@@ -50,11 +58,22 @@ export async function GET(request: NextRequest) {
   if (designerId && !UUID_REGEX.test(designerId)) {
     return NextResponse.json({ error: "Invalid team member ID." }, { status: 400 });
   }
+  if (
+    (completedFrom && !isTimestampString(completedFrom)) ||
+    (completedTo && !isTimestampString(completedTo))
+  ) {
+    return NextResponse.json(
+      { error: "completedFrom and completedTo must be date-times." },
+      { status: 400 }
+    );
+  }
 
   const { tasks, error } = await loadTasks(auth.supabase, {
     from,
     to,
     designerId,
+    completedFrom: completedFrom && new Date(completedFrom).toISOString(),
+    completedTo: completedTo && new Date(completedTo).toISOString(),
   });
 
   if (error) {
@@ -76,6 +95,8 @@ interface ValidTaskInput {
   dueTime: string | null;
   syncToErp: boolean;
   isCompleted: boolean;
+  /** When it was completed, if not now (work logged after the day it was done). */
+  completedAt: string | null;
   idempotencyKey: string | null;
 }
 
@@ -89,6 +110,7 @@ function parseTaskInput(
   const description = String(body.description ?? "").trim();
   const priority = String(body.priority ?? "").trim() as TaskPriority;
   const isCompleted = Boolean(body.isCompleted);
+  const rawCompletedAt = isCompleted ? String(body.completedAt ?? "").trim() : "";
   const itemCount = "itemCount" in body ? parseItemCount(body.itemCount) : 1;
   const workSource = "workSource" in body ? body.workSource : "inhouse";
   const dueDate = String(body.dueDate ?? "").trim();
@@ -134,6 +156,10 @@ function parseTaskInput(
   if (rawDueTime && !dueTime) {
     return { error: "Please select a valid due time (HH:MM)." };
   }
+  const completedAt = parseCompletedAt(rawCompletedAt);
+  if (rawCompletedAt && !completedAt) {
+    return { error: "The completed date can't be in the future." };
+  }
   if (dueTime && !dueDate) {
     return { error: "Set a due date before adding a due time." };
   }
@@ -151,10 +177,12 @@ function parseTaskInput(
       dueTime,
       syncToErp: body.syncToErp === true,
       isCompleted,
+      completedAt,
       idempotencyKey,
     },
   };
 }
+
 
 /**
  * Creates tasks. Accepts either a single task object, answered with `{ task }`,
@@ -253,7 +281,7 @@ export async function POST(request: NextRequest) {
       ...(t.dueTime ? { due_time: t.dueTime } : {}),
       ...(t.syncToErp ? { sync_to_erp: true } : {}),
       is_completed: t.isCompleted,
-      completed_at: t.isCompleted ? now : null,
+      completed_at: t.isCompleted ? t.completedAt ?? now : null,
       created_by: auth.userId,
       ...(t.idempotencyKey ? { external_idempotency_key: t.idempotencyKey } : {}),
     }));

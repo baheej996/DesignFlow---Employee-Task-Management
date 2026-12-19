@@ -64,7 +64,27 @@ export function getLocalDateString(date: Date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
-const TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+/**
+ * The day a completed task counts for in work reports: the day it was marked
+ * done, in the browser's time zone. Tasks completed before the time was saved
+ * fall back to their assignment date.
+ */
+export function getCompletedDate(
+  task: Pick<TaskItem, "completed_at" | "assigned_date">
+): string {
+  if (!task.completed_at) return task.assigned_date;
+  const date = new Date(task.completed_at);
+  return Number.isNaN(date.getTime()) ? task.assigned_date : getLocalDateString(date);
+}
+
+/** The completion time to save for a "Done on" day: now for today, otherwise midday. */
+export function completedAtForDate(dateStr: string): string {
+  if (dateStr >= getLocalDateString()) return new Date().toISOString();
+  const [y, m, d] = dateStr.split("-").map(Number);
+  return new Date(y, m - 1, d, 12, 0, 0).toISOString();
+}
+
+const TIME_REGEX =/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
 
 /** Normalizes a user-supplied or database time ("HH:MM" or "HH:MM:SS") to "HH:MM". Null when invalid. */
 export function parseTimeString(value: unknown): string | null {

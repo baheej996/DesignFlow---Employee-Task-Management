@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getAuthorizedManager } from "@/lib/auth/require-manager";
 import { TASK_SELECT } from "@/lib/tasks/select";
+import { parseCompletedAt } from "@/lib/tasks/load";
 import { syncTaskToErp } from "@/lib/integrations/vandmark/sync";
 import {
   MAX_ITEM_COUNT,
@@ -189,10 +190,38 @@ export async function PATCH(
     updates.sync_to_erp = body.syncToErp === true;
   }
 
-  if ("isCompleted" in body) {
-    const isCompleted = Boolean(body.isCompleted);
-    updates.is_completed = isCompleted;
-    updates.completed_at = isCompleted ? new Date().toISOString() : null;
+  // The completion time decides which day's work report a task is in, so it
+  // only changes when the task is ticked or unticked, or a "Done on" day is sent.
+  if ("isCompleted" in body || "completedAt" in body) {
+    const rawCompletedAt = String(body.completedAt ?? "").trim();
+    const completedAt = parseCompletedAt(rawCompletedAt);
+    if (rawCompletedAt && !completedAt) {
+      return NextResponse.json(
+        { error: "The completed date can't be in the future." },
+        { status: 400 }
+      );
+    }
+    const { data: current, error: currentError } = await auth.supabase
+      .from("tasks")
+      .select("is_completed")
+      .eq("id", id)
+      .maybeSingle();
+    if (currentError) {
+      return NextResponse.json({ error: currentError.message }, { status: 500 });
+    }
+    const wasCompleted = Boolean(current?.is_completed);
+    const isCompleted = "isCompleted" in body ? Boolean(body.isCompleted) : wasCompleted;
+    if (isCompleted !== wasCompleted) {
+      updates.is_completed = isCompleted;
+      updates.completed_at = isCompleted
+        ? completedAt ?? new Date().toISOString()
+        : null;
+    } else if (isCompleted && completedAt) {
+      updates.completed_at = completedAt;
+    } else if ("isCompleted" in body) {
+      // Unchanged: still saved, so an edit that only resends it isn't refused.
+      updates.is_completed = isCompleted;
+    }
   }
 
   if (Object.keys(updates).length === 0) {

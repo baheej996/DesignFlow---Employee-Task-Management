@@ -1,6 +1,7 @@
 import type { RowInput, Styles } from "jspdf-autotable";
 import {
   TASK_PRIORITIES,
+  getCompletedDate,
   getItemCount,
   getTaskText,
   type TaskItem,
@@ -106,6 +107,8 @@ export interface DailyReportData {
 export interface ReportTaskText {
   heading: string;
   detail: string;
+  /** "Assigned Dec 15" for work assigned before the day it was completed; else "". */
+  note: string;
 }
 
 export function formatReportTask(task: TaskItem): ReportTaskText {
@@ -113,20 +116,35 @@ export function formatReportTask(task: TaskItem): ReportTaskText {
   const title = task.title?.trim() ?? "";
   const description = task.description.trim();
   const heading = title || getTaskText(task);
+  const completedDate = getCompletedDate(task);
   return {
     heading: count > 1 ? `${heading} (x${count})` : heading,
     detail: title ? description : "",
+    note:
+      task.assigned_date < completedDate
+        ? `Assigned ${formatShortDate(
+            task.assigned_date,
+            task.assigned_date.slice(0, 4) !== completedDate.slice(0, 4)
+          )}`
+        : "",
   };
+}
+
+/** The grey lines under the task's heading: its description, then the note. */
+function reportDetailText(task: ReportTaskText): string {
+  return [task.detail, task.note].filter(Boolean).join("\n");
 }
 
 /** The report task as one block of text: title line, then the description. */
 export function formatTaskDescriptionWithCount(task: TaskItem): string {
-  const { heading, detail } = formatReportTask(task);
-  return detail ? `${heading}\n${detail}` : heading;
+  const reportTask = formatReportTask(task);
+  const detail = reportDetailText(reportTask);
+  return detail ? `${reportTask.heading}\n${detail}` : reportTask.heading;
 }
 
+/** The row's date in a range report: the day the task was completed. */
 export function formatTaskRowDate(task: TaskItem, data: DailyReportData): string {
-  return formatShortDate(task.assigned_date, data.showYearInRows);
+  return formatShortDate(getCompletedDate(task), data.showYearInRows);
 }
 
 export function prepareDailyWorkReportData(
@@ -141,23 +159,29 @@ export function prepareDailyWorkReportData(
   const { designerId } = options;
   const isRange = startDate !== endDate;
 
-  const tasksInScope = tasks.filter(
-    (t) =>
-      t.assigned_date >= startDate &&
-      t.assigned_date <= endDate &&
-      (!designerId || t.designer_id === designerId)
+  // Completed work counts on the day it was completed, whenever it was assigned.
+  const tasksForMember = tasks.filter(
+    (t) => !designerId || t.designer_id === designerId
   );
-  const completedTasks = tasksInScope
-    .filter((t) => t.is_completed)
+  const completedTasks = tasksForMember
+    .filter((t) => {
+      if (!t.is_completed) return false;
+      const completedDate = getCompletedDate(t);
+      return completedDate >= startDate && completedDate <= endDate;
+    })
     .sort((a, b) => {
       const nameA = (a.designer?.name ?? "Unknown Member").toLowerCase();
       const nameB = (b.designer?.name ?? "Unknown Member").toLowerCase();
       if (nameA !== nameB) return nameA.localeCompare(nameB);
-      if (a.assigned_date !== b.assigned_date) {
-        return a.assigned_date.localeCompare(b.assigned_date);
-      }
+      const dateA = getCompletedDate(a);
+      const dateB = getCompletedDate(b);
+      if (dateA !== dateB) return dateA.localeCompare(dateB);
       return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
     });
+  // Unfinished work assigned in the period, mentioned as left out.
+  const pendingTasks = tasksForMember.filter(
+    (t) => !t.is_completed && t.assigned_date >= startDate && t.assigned_date <= endDate
+  );
 
   const designerGroups: DailyReportDesignerGroup[] = [];
   const groupMap = new Map<string, DailyReportDesignerGroup>();
@@ -182,7 +206,7 @@ export function prepareDailyWorkReportData(
 
   const designerName = designerId
     ? options.designerName ??
-      tasksInScope.find((t) => t.designer?.name)?.designer?.name ??
+      tasksForMember.find((t) => t.designer?.name)?.designer?.name ??
       "Unknown Member"
     : null;
 
@@ -196,7 +220,7 @@ export function prepareDailyWorkReportData(
     title: isRange ? "WORK REPORT" : "DAILY WORK REPORT",
     formattedDate: formatReportRange(startDate, endDate),
     completedTasks,
-    pendingExcludedCount: tasksInScope.length - completedTasks.length,
+    pendingExcludedCount: pendingTasks.length,
     designerGroups,
     countsByPriority,
     totalItems: completedTasks.reduce((sum, t) => sum + getItemCount(t), 0),
@@ -427,13 +451,14 @@ async function buildDailyWorkReportPdf(params: {
     // over when the styled lines fit in the same number of lines.
     willDrawCell: (hook) => {
       const meta = (hook.cell.raw as { reportTask?: ReportTaskText } | null)?.reportTask;
-      if (hook.section !== "body" || !meta?.detail) return;
+      const detail = meta ? reportDetailText(meta) : "";
+      if (hook.section !== "body" || !meta || !detail) return;
       const width =
         hook.cell.width - hook.cell.padding("left") - hook.cell.padding("right");
       doc.setFont("helvetica", "bold");
       const headingLines = doc.splitTextToSize(meta.heading, width) as string[];
       doc.setFont("helvetica", "normal");
-      const detailLines = doc.splitTextToSize(meta.detail, width) as string[];
+      const detailLines = doc.splitTextToSize(detail, width) as string[];
       if (headingLines.length + detailLines.length > hook.cell.text.length) return;
       styledTaskCells.set(hook.cell, { headingLines, detailLines });
       hook.cell.text = [""];
