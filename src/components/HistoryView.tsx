@@ -46,6 +46,13 @@ function previousDay(dateStr: string) {
   return getLocalDateString(new Date(y, m - 1, d - 1));
 }
 
+type Day = "today" | "yesterday";
+
+const DAY_TABS: Array<{ value: Day; label: string }> = [
+  { value: "today", label: "Today" },
+  { value: "yesterday", label: "Yesterday" },
+];
+
 type Filter = "all" | "completed" | "created" | "deleted" | "assignment" | "edited";
 
 const FILTERS: Array<{ value: Filter; label: string; actions: TaskActivityAction[] }> = [
@@ -151,9 +158,22 @@ function Sentence({ entry }: { entry: TaskActivity }) {
   }
 }
 
-function DaySection({ title, entries }: { title: string; entries: TaskActivity[] }) {
+function DaySection({
+  title,
+  entries,
+  day,
+}: {
+  title: string;
+  entries: TaskActivity[];
+  day: Day;
+}) {
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <section
+      id={`history-panel-${day}`}
+      role="tabpanel"
+      aria-labelledby={`history-tab-${day}`}
+      className="rounded-2xl border border-slate-200 bg-white shadow-sm"
+    >
       <header className="flex items-center justify-between border-b border-slate-100 px-4 py-3 sm:px-5">
         <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
         <span className="text-xs text-slate-500">
@@ -211,6 +231,7 @@ export function HistoryView({
   loadError: string | null;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
+  const [day, setDay] = useState<Day>("today");
   const today = useLocalToday();
 
   const days = useMemo(() => {
@@ -235,6 +256,52 @@ export function HistoryView({
         error={loadError}
       />
 
+      <div
+        role="tablist"
+        aria-label="Day"
+        className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 max-sm:flex max-sm:w-full"
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+          e.preventDefault();
+          const next: Day = day === "today" ? "yesterday" : "today";
+          setDay(next);
+          document.getElementById(`history-tab-${next}`)?.focus();
+        }}
+      >
+        {DAY_TABS.map((tab) => {
+          const selected = day === tab.value;
+          const count = days ? days[tab.value].length : null;
+          return (
+            <button
+              key={tab.value}
+              id={`history-tab-${tab.value}`}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={`history-panel-${tab.value}`}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => setDay(tab.value)}
+              className={`inline-flex items-center justify-center gap-2 rounded-lg px-4 py-1.5 text-sm font-medium transition-colors max-sm:flex-1 ${
+                selected
+                  ? "bg-white text-slate-900 shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              {tab.label}
+              {count !== null ? (
+                <span
+                  className={`rounded-full px-1.5 text-xs tabular-nums ${
+                    selected ? "bg-indigo-100 text-indigo-700" : "bg-slate-200 text-slate-600"
+                  }`}
+                >
+                  {count}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+
       <div className="flex flex-wrap gap-2" role="group" aria-label="Show">
         {FILTERS.map((f) => (
           <button
@@ -254,18 +321,17 @@ export function HistoryView({
       </div>
 
       {days ? (
-        <div className="space-y-6">
-          <DaySection title={`Today · ${formatDate(today!)}`} entries={days.today} />
+        day === "today" ? (
+          <DaySection day="today" title={`Today · ${formatDate(today!)}`} entries={days.today} />
+        ) : (
           <DaySection
+            day="yesterday"
             title={`Yesterday · ${formatDate(days.yesterdayDate)}`}
             entries={days.yesterday}
           />
-        </div>
+        )
       ) : (
-        <div className="space-y-6" aria-hidden="true">
-          <div className="h-32 animate-pulse rounded-2xl bg-slate-100" />
-          <div className="h-32 animate-pulse rounded-2xl bg-slate-100" />
-        </div>
+        <div className="h-32 animate-pulse rounded-2xl bg-slate-100" aria-hidden="true" />
       )}
     </div>
   );
