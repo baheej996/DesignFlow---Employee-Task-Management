@@ -160,6 +160,29 @@ export interface TaskReviewFields {
   approved_at?: string | null;
 }
 
+export type TaskActivityAction =
+  | "created"
+  | "deleted"
+  | "completed"
+  | "reopened"
+  | "assigned"
+  | "unassigned"
+  | "reassigned"
+  | "description_added"
+  | "edited";
+
+/** One entry of the task history (migration 0017), kept for two days. */
+export interface TaskActivity {
+  id: number;
+  task_id: string;
+  action: TaskActivityAction;
+  task_label: string;
+  designer_name: string | null;
+  previous_designer_name: string | null;
+  changes: Array<{ field: string; from: unknown; to: unknown }> | null;
+  occurred_at: string;
+}
+
 export interface TaskItem extends TaskReviewFields {
   id: string;
   assigned_date: string;
