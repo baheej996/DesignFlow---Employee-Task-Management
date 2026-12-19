@@ -80,10 +80,16 @@ async function HomeContent() {
   const historyStartDate = daysAgoDateString(DASHBOARD_HISTORY_DAYS);
 
   // Parallel server-side data fetch (no waterfalls)
-  const [tasksRes, unassignedRes, designersRes] = await Promise.all([
+  const [tasksRes, unassignedRes, lateCompletedRes, designersRes] = await Promise.all([
     loadTasks(auth.supabase, { from: historyStartDate }),
     // Unassigned tasks are always shown, however old they are.
     loadTasks(auth.supabase, { to: previousDateString(historyStartDate), unassigned: true }),
+    // Older tasks completed inside the window, which work reports list on the day
+    // they were completed. A day earlier than the window covers any time zone.
+    loadTasks(auth.supabase, {
+      to: previousDateString(historyStartDate),
+      completedFrom: `${previousDateString(historyStartDate)}T00:00:00Z`,
+    }),
     auth.supabase
       .from("designers")
       .select("*")
@@ -102,6 +108,12 @@ async function HomeContent() {
   if (unassignedRes.error) {
     console.error("Failed to load older unassigned tasks:", unassignedRes.error);
   }
+  if (lateCompletedRes.error) {
+    console.error("Failed to load older tasks completed recently:", lateCompletedRes.error);
+  }
+  // An old unassigned task that was completed comes back from both queries.
+  const unassignedIds = new Set(unassignedRes.tasks.map((t) => t.id));
+  const lateCompleted = lateCompletedRes.tasks.filter((t) => !unassignedIds.has(t.id));
 
   const designers = (designersRes.data ?? []) as Designer[];
 
@@ -116,7 +128,7 @@ async function HomeContent() {
     >
       <TasksDashboard
         teamName={auth.teamName}
-        initialTasks={[...tasksRes.tasks, ...unassignedRes.tasks]}
+        initialTasks={[...tasksRes.tasks, ...unassignedRes.tasks, ...lateCompleted]}
         initialDesigners={designers}
         initialLoadError={loadError}
         historyStartDate={historyStartDate}

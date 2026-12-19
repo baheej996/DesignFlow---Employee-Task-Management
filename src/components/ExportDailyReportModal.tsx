@@ -165,11 +165,16 @@ export function ExportDailyReportModal({
     if (!needsServer) return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
-      try {
-        const response = await fetch(
-          `/api/tasks?from=${rangeStart}&to=${rangeEnd}`,
-          { signal: controller.signal }
-        );
+      // Tasks assigned in the period (for the pending note), and tasks completed
+      // in it, between local midnights, whenever they were assigned.
+      const [sy, sm, sd] = rangeStart.split("-").map(Number);
+      const [ey, em, ed] = rangeEnd.split("-").map(Number);
+      const completedFrom = new Date(sy, sm - 1, sd).toISOString();
+      const completedTo = new Date(ey, em - 1, ed + 1).toISOString();
+      const load = async (query: string) => {
+        const response = await fetch(`/api/tasks?${query}`, {
+          signal: controller.signal,
+        });
         const payload = (await response.json()) as {
           tasks?: TaskItem[];
           error?: string;
@@ -177,7 +182,23 @@ export function ExportDailyReportModal({
         if (!response.ok || !payload.tasks) {
           throw new Error(payload.error || "Failed to load tasks for this period.");
         }
-        setRemote({ key: rangeKey, tasks: payload.tasks, error: null });
+        return payload.tasks;
+      };
+      try {
+        const [assigned, completed] = await Promise.all([
+          load(`from=${rangeStart}&to=${rangeEnd}`),
+          load(
+            `completedFrom=${encodeURIComponent(completedFrom)}&completedTo=${encodeURIComponent(
+              completedTo
+            )}`
+          ),
+        ]);
+        const ids = new Set(assigned.map((t) => t.id));
+        setRemote({
+          key: rangeKey,
+          tasks: [...assigned, ...completed.filter((t) => !ids.has(t.id))],
+          error: null,
+        });
       } catch (err) {
         if (controller.signal.aborted) return;
         setRemote({
@@ -434,7 +455,8 @@ export function ExportDailyReportModal({
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-[11px] text-slate-500">
-                Tip: set the same From and To date for a single-day report.
+                Tasks are listed on the day they were completed. Set the same From
+                and To date for a single-day report.
               </p>
               <div className="flex flex-wrap items-center gap-1.5">
                 {report.countsByPriority.map(({ priority, count }) => (
@@ -453,7 +475,7 @@ export function ExportDailyReportModal({
               <p className="text-[11px] text-slate-500">
                 Note: {report.pendingExcludedCount} pending task
                 {report.pendingExcludedCount === 1 ? "" : "s"}{" "}
-                {report.isRange ? "in this period" : "on this date"}{" "}
+                {report.isRange ? "assigned in this period" : "assigned on this date"}{" "}
                 {report.pendingExcludedCount === 1 ? "is" : "are"} excluded from
                 the completed work report.
               </p>
@@ -592,15 +614,21 @@ export function ExportDailyReportModal({
                             ) : null}
                             <td className="py-2.5 px-3 text-slate-800 border-t border-l border-slate-200 leading-snug">
                               {(() => {
-                                const { heading, detail } = formatReportTask(task);
+                                const { heading, detail, note } = formatReportTask(task);
+                                const hasMore = Boolean(detail || note);
                                 return (
                                   <>
-                                    <span className={detail ? "block font-semibold text-slate-900" : undefined}>
+                                    <span className={hasMore ? "block font-semibold text-slate-900" : undefined}>
                                       {heading}
                                     </span>
                                     {detail ? (
                                       <span className="block mt-0.5 text-slate-600">
                                         {detail}
+                                      </span>
+                                    ) : null}
+                                    {note ? (
+                                      <span className="block mt-0.5 text-slate-500">
+                                        {note}
                                       </span>
                                     ) : null}
                                   </>
