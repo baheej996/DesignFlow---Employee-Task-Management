@@ -39,6 +39,7 @@ export function TeamsAdmin({
   const [confirmResetId, setConfirmResetId] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [deleting, setDeleting] = useState<ManagerProfile | null>(null);
+  const [deletingTeam, setDeletingTeam] = useState<Team | null>(null);
   const [busy, setBusy] = useState(false);
   const { toast, showToast, dismissToast } = useToast();
 
@@ -139,6 +140,17 @@ export function TeamsAdmin({
     );
     if (data) setManagers((prev) => prev.filter((x) => x.user_id !== m.user_id));
     setDeleting(null);
+  }
+
+  async function deleteTeam(team: Team) {
+    const data = await send(
+      `/api/teams?id=${team.id}`,
+      "DELETE",
+      null,
+      `${team.name} was deleted.`
+    );
+    if (data) setTeams((prev) => prev.filter((t) => t.id !== team.id));
+    setDeletingTeam(null);
   }
 
   async function resetCode(team: Team) {
@@ -263,6 +275,17 @@ export function TeamsAdmin({
                             onClick: () => setEditing({ id: team.id, name: team.name }),
                           },
                           { label: "Reset page code", onClick: () => setConfirmResetId(team.id) },
+                          // Only a team without a lead can be empty.
+                          ...(leads.length === 0
+                            ? [
+                                {
+                                  label: "Delete team",
+                                  danger: true,
+                                  disabled: busy,
+                                  onClick: () => setDeletingTeam(team),
+                                },
+                              ]
+                            : []),
                         ]}
                       />
                       <button
@@ -280,6 +303,18 @@ export function TeamsAdmin({
                       >
                         Reset page code
                       </button>
+                      {leads.length === 0 ? (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setDeletingTeam(team)}
+                          title="Only empty teams can be deleted"
+                          className="max-sm:hidden inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Delete
+                        </button>
+                      ) : null}
                     </>
                   )}
                 </div>
@@ -441,6 +476,23 @@ export function TeamsAdmin({
           })}
         </ul>
       </section>
+
+      {deletingTeam ? (
+        <ConfirmDialog
+          title={`Delete ${deletingTeam.name}?`}
+          confirmLabel="Yes, delete"
+          busy={busy}
+          onConfirm={() => deleteTeam(deletingTeam)}
+          onCancel={() => setDeletingTeam(null)}
+        >
+          <p>
+            Only an empty team can be deleted: no lead, no pending invitation, no team members
+            (archived ones too) and no tasks. If anything is still in it, nothing is deleted and
+            you&apos;ll be told why.
+          </p>
+          <p>This can&apos;t be undone.</p>
+        </ConfirmDialog>
+      ) : null}
 
       {deleting ? (
         <ConfirmDialog
