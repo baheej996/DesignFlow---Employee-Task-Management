@@ -7,7 +7,8 @@ import { EditTaskModal } from "./EditTaskModal";
 import { useManagerInbox } from "./ManagerInbox";
 import { UnassignedTasksPanel } from "./UnassignedTasksPanel";
 import { PageHeader } from "./ui/PageHeader";
-import { ToastPopup, useToast } from "./ui/Toast";
+import { ToastPopup, useToast, type ToastAction } from "./ui/Toast";
+import { useDelayedTaskDelete, useTaskUndo } from "./useTaskUndo";
 import { formatDate } from "@/lib/format-date";
 import { describeErpResults } from "@/lib/tasks/erp-results";
 import type { Designer, TaskItem } from "@/lib/types";
@@ -32,6 +33,14 @@ export function UnassignedTasksView({
   const { toast, showToast, dismissToast } = useToast();
   const { setUnassignedCount } = useManagerInbox();
   const hasMountedRef = useRef(false);
+  const undoAction = useTaskUndo({ showToast, onRestored: replaceTask });
+  const { pendingIds: deletingIds, scheduleDelete } = useDelayedTaskDelete({
+    showToast,
+    onDeleted: (taskId) => {
+      setTasks((prev) => prev.filter((t) => t.id !== taskId));
+      router.refresh();
+    },
+  });
 
   if (initialTasks !== prevInitialTasks) {
     setPrevInitialTasks(initialTasks);
@@ -46,7 +55,7 @@ export function UnassignedTasksView({
 
   // Oldest first, as on the dashboard; a task leaves once it has a designer.
   const unassigned = tasks
-    .filter((t) => !t.designer_id)
+    .filter((t) => !t.designer_id && !deletingIds.has(t.id))
     .sort(
       (a, b) =>
         a.assigned_date.localeCompare(b.assigned_date) ||
@@ -67,7 +76,7 @@ export function UnassignedTasksView({
     router.refresh();
   }
 
-  function showAssigned(task: TaskItem) {
+  function showAssigned(task: TaskItem, action?: ToastAction) {
     const erpNote = describeErpResults([task]);
     showToast({
       tone: erpNote?.problem ? "warning" : "success",
@@ -75,6 +84,7 @@ export function UnassignedTasksView({
       detail: `Assigned to ${task.designer?.name ?? "the team member"}.${
         erpNote ? ` ${erpNote.text}` : ""
       }`,
+      action,
     });
   }
 
@@ -91,7 +101,7 @@ export function UnassignedTasksView({
         throw new Error(data.error || "Failed to assign the task.");
       }
       replaceTask(data.task);
-      showAssigned(data.task);
+      showAssigned(data.task, undoAction(task, data.task));
     } catch (err) {
       showToast({
         tone: "error",
@@ -103,29 +113,11 @@ export function UnassignedTasksView({
     }
   }
 
-  async function handleDelete(taskId: string) {
-    setBusy(taskId, true);
-    try {
-      const response = await fetch(`/api/tasks/${taskId}`, { method: "DELETE" });
-      const data = (await response.json()) as { error?: string };
-      if (!response.ok) throw new Error(data.error || "Failed to delete task.");
-      setTasks((prev) => prev.filter((t) => t.id !== taskId));
-      setConfirmDeleteId(null);
-      router.refresh();
-      showToast({
-        tone: "info",
-        title: "Task Deleted",
-        detail: "Removed from your dashboard.",
-      });
-    } catch (err) {
-      showToast({
-        tone: "error",
-        title: "Delete Failed",
-        detail: err instanceof Error ? err.message : "Please try again.",
-      });
-    } finally {
-      setBusy(taskId, false);
-    }
+  /** After the confirm question: hides the task, and deletes it once Undo has gone. */
+  function handleDelete(taskId: string) {
+    setConfirmDeleteId(null);
+    const task = tasks.find((t) => t.id === taskId);
+    if (task) scheduleDelete(task);
   }
 
   return (
@@ -179,14 +171,16 @@ export function UnassignedTasksView({
           designers={designers}
           onClose={() => setEditingTask(null)}
           onSave={(updated) => {
+            const action = undoAction(editingTask, updated);
             setEditingTask(null);
             replaceTask(updated);
-            if (updated.designer_id) showAssigned(updated);
+            if (updated.designer_id) showAssigned(updated, action);
             else {
               showToast({
                 tone: "success",
                 title: "Task Updated",
                 detail: "Your changes were saved.",
+                action,
               });
             }
           }}

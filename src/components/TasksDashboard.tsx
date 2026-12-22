@@ -27,6 +27,7 @@ import { UnassignedTasksPanel } from "./UnassignedTasksPanel";
 import { DueSoonPanel } from "./DueSoonPanel";
 import { useManagerInbox } from "./ManagerInbox";
 import { ToastPopup, useToast } from "./ui/Toast";
+import { useDelayedTaskDelete, useTaskUndo } from "./useTaskUndo";
 import { formatDate } from "@/lib/format-date";
 import { describeErpResults, mayAlreadyBeOnErp } from "@/lib/tasks/erp-results";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
@@ -76,7 +77,8 @@ export function TasksDashboard({
   historyStartDate = null,
 }: TasksDashboardProps) {
   const router = useRouter();
-  const [tasks, setTasks] = useState<TaskItem[]>(initialTasks);
+  // Every loaded task, including ones waiting to be deleted; `tasks` below hides those.
+  const [allTasks, setTasks] = useState<TaskItem[]>(initialTasks);
   const [prevInitialTasks, setPrevInitialTasks] = useState<TaskItem[]>(initialTasks);
   // Earliest date currently loaded; null once the full history is loaded.
   const [loadedFrom, setLoadedFrom] = useState<string | null>(historyStartDate);
@@ -91,7 +93,7 @@ export function TasksDashboard({
       const freshIds = new Set(initialTasks.map((t) => t.id));
       setTasks([
         ...initialTasks,
-        ...tasks.filter(
+        ...allTasks.filter(
           (t) => t.assigned_date < historyStartDate && !freshIds.has(t.id)
         ),
       ]);
@@ -170,6 +172,25 @@ export function TasksDashboard({
   const [busyTaskIds, setBusyTaskIds] = useState<Record<string, boolean>>({});
   const { requests: erpRequests, setUnassignedCount } = useManagerInbox();
   const { toast, showToast, dismissToast } = useToast();
+  const undoAction = useTaskUndo({
+    showToast,
+    onRestored: (restored) => {
+      setTasks((prev) => prev.map((t) => (t.id === restored.id ? restored : t)));
+      router.refresh();
+    },
+  });
+  const { pendingIds: deletingIds, scheduleDelete } = useDelayedTaskDelete({
+    showToast,
+    onDeleted: (taskId) => {
+      setTasks((prev) => prev.filter((t) => t.id !== taskId));
+      router.refresh();
+    },
+  });
+  const tasks = useMemo(
+    () =>
+      deletingIds.size === 0 ? allTasks : allTasks.filter((t) => !deletingIds.has(t.id)),
+    [allTasks, deletingIds]
+  );
 
   // Unassigned tasks live in their own panel; the table and KPIs show assigned ones.
   const { assignedTasks, unassignedTasks } = useMemo(() => {
@@ -388,10 +409,19 @@ export function TasksDashboard({
         throw new Error(data.error || "Failed to update status.");
       }
 
+      const updated = data.task;
       setTasks((prev) =>
-        prev.map((t) => (t.id === task.id ? data.task! : t))
+        prev.map((t) => (t.id === task.id ? updated : t))
       );
       router.refresh();
+      showToast({
+        tone: "success",
+        title: nextCompleted ? "Task Completed" : "Task Reopened",
+        detail: `"${updated.title?.trim() || getTaskText(updated)}" is now ${
+          nextCompleted ? "completed" : "pending"
+        }.`,
+        action: undoAction(task, updated),
+      });
     } catch (err) {
       // Revert optimistic update
       setTasks((prev) =>
@@ -436,6 +466,7 @@ export function TasksDashboard({
       );
       router.refresh();
       const designerName = data.task.designer?.name ?? "selected team member";
+      const action = undoAction(task, data.task);
       const erpNote =
         wasUnassigned && data.task.designer_id ? describeErpResults([data.task]) : null;
       if (erpNote) {
@@ -443,6 +474,7 @@ export function TasksDashboard({
           tone: erpNote.problem ? "warning" : "success",
           title: "Task Assigned",
           detail: `Assigned to ${designerName}. ${erpNote.text}`,
+          action,
         });
         return;
       }
@@ -452,17 +484,20 @@ export function TasksDashboard({
               tone: "info",
               title: "Task Unassigned",
               detail: "Moved to the Unassigned Tasks panel.",
+              action,
             }
           : wasUnassigned
             ? {
                 tone: "success",
                 title: "Task Assigned",
                 detail: `Assigned to ${designerName}.`,
+                action,
               }
             : {
                 tone: "success",
                 title: "Team Member Updated",
                 detail: `Reassigned to ${designerName} (dashboard only).`,
+                action,
               }
       );
     } catch (err) {
@@ -476,35 +511,11 @@ export function TasksDashboard({
     }
   }
 
-  async function handleDeleteTask(taskId: string) {
-    setTaskBusy(taskId, true);
-    try {
-      const response = await fetch(`/api/tasks/${taskId}`, {
-        method: "DELETE",
-      });
-      const data = (await response.json()) as { error?: string };
-
-      if (!response.ok) {
-        throw new Error(data.error || "Failed to delete task.");
-      }
-
-      setTasks((prev) => prev.filter((t) => t.id !== taskId));
-      setConfirmDeleteId(null);
-      router.refresh();
-      showToast({
-        tone: "info",
-        title: "Task Deleted",
-        detail: "Removed from your dashboard.",
-      });
-    } catch (err) {
-      showToast({
-        tone: "error",
-        title: "Delete Failed",
-        detail: err instanceof Error ? err.message : "Please try again.",
-      });
-    } finally {
-      setTaskBusy(taskId, false);
-    }
+  /** After the confirm question: hides the task, and deletes it once Undo has gone. */
+  function handleDeleteTask(taskId: string) {
+    setConfirmDeleteId(null);
+    const task = allTasks.find((t) => t.id === taskId);
+    if (task) scheduleDelete(task);
   }
 
   return (
@@ -1422,6 +1433,7 @@ export function TasksDashboard({
           designers={designers}
           onClose={() => setEditingTask(null)}
           onSave={(updated) => {
+            const before = editingTask;
             setTasks((prev) =>
               prev.map((t) => (t.id === updated.id ? updated : t))
             );
@@ -1431,6 +1443,7 @@ export function TasksDashboard({
               tone: "success",
               title: "Task Updated",
               detail: "Task details updated on your dashboard.",
+              action: undoAction(before, updated),
             });
           }}
           onError={(msg) =>

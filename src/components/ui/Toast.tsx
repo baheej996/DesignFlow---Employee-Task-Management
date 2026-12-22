@@ -1,22 +1,39 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, Info, Undo2, X } from "lucide-react";
+
+/** How long a popup with an Undo button stays, so there is time to press it. */
+export const UNDO_TOAST_MS = 8000;
+
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
 
 export interface ToastNotification {
   id: string;
   tone: "success" | "warning" | "error" | "info";
   title: string;
   detail: string;
+  /** A button in the popup, such as Undo. Pressing it closes the popup. */
+  action?: ToastAction;
 }
 
-/** One auto-dismissing notification; errors and warnings stay a little longer. */
+/**
+ * One auto-dismissing notification; errors, warnings and popups with an Undo
+ * button stay a little longer.
+ */
 export function useToast() {
   const [toast, setToast] = useState<ToastNotification | null>(null);
 
   useEffect(() => {
     if (!toast) return;
-    const duration = toast.tone === "error" || toast.tone === "warning" ? 6000 : 4000;
+    const duration = toast.action
+      ? UNDO_TOAST_MS
+      : toast.tone === "error" || toast.tone === "warning"
+        ? 6000
+        : 4000;
     const timer = window.setTimeout(() => {
       setToast((current) => (current?.id === toast.id ? null : current));
     }, duration);
@@ -68,14 +85,30 @@ export function ToastPopup({
         </div>
       </div>
 
-      <button
-        type="button"
-        onClick={onDismiss}
-        aria-label="Dismiss notification"
-        className="rounded-md p-1 opacity-70 hover:opacity-100 shrink-0 cursor-pointer"
-      >
-        <X className="h-4 w-4" />
-      </button>
+      <div className="flex items-center gap-1 shrink-0">
+        {toast.action ? (
+          <button
+            type="button"
+            onClick={() => {
+              const action = toast.action;
+              onDismiss();
+              action?.onClick();
+            }}
+            className="inline-flex items-center gap-1 rounded-md border border-current/25 bg-white/70 px-2 py-1 text-xs font-semibold hover:bg-white cursor-pointer"
+          >
+            <Undo2 className="h-3.5 w-3.5" />
+            {toast.action.label}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Dismiss notification"
+          className="rounded-md p-1 opacity-70 hover:opacity-100 cursor-pointer"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
     </div>
   );
 }

@@ -13,6 +13,7 @@ import {
 import { PageHeader } from "./ui/PageHeader";
 import { TaskText } from "./ui/TaskText";
 import { ToastPopup, useToast } from "./ui/Toast";
+import { useTaskUndo } from "./useTaskUndo";
 import { formatDate } from "@/lib/format-date";
 import {
   getItemCount,
@@ -60,6 +61,13 @@ export function DesignerBoard({
   const [busyTaskIds, setBusyTaskIds] = useState<Record<string, boolean>>({});
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
   const { toast, showToast, dismissToast } = useToast();
+  const undoAction = useTaskUndo({
+    showToast,
+    onRestored: (restored) => {
+      setTasks((prev) => prev.map((t) => (t.id === restored.id ? restored : t)));
+      router.refresh();
+    },
+  });
   const boardRef = useRef<HTMLDivElement>(null);
   /** Phones only: the column nearest the left edge. */
   const [currentColumn, setCurrentColumn] = useState(0);
@@ -109,6 +117,7 @@ export function DesignerBoard({
         detail: `"${updated.title?.trim() || getTaskText(updated)}" is now ${
           isCompleted ? "completed" : "pending"
         }.`,
+        action: undoAction(task, updated),
       });
     } catch (err) {
       showToast({
@@ -302,6 +311,7 @@ export function DesignerBoard({
           designers={designers}
           onClose={() => setEditingTask(null)}
           onSave={(updated) => {
+            const action = undoAction(editingTask, updated);
             setEditingTask(null);
             setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
             router.refresh();
@@ -311,6 +321,7 @@ export function DesignerBoard({
               detail: updated.designer_id
                 ? "Your changes were saved."
                 : "Moved to Unassigned Tasks.",
+              action,
             });
           }}
           onError={(msg) =>
