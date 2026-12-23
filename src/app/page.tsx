@@ -128,6 +128,7 @@ async function HomeContent() {
     >
       <TasksDashboard
         teamName={auth.teamName}
+        leadEmail={auth.email || auth.manager.email}
         initialTasks={[...tasksRes.tasks, ...unassignedRes.tasks, ...lateCompleted]}
         initialDesigners={designers}
         initialLoadError={loadError}

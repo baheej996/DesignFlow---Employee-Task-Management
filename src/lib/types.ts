@@ -22,6 +22,13 @@ export function parseItemCount(value: unknown): number | null {
 
 export const MAX_TITLE_LENGTH = 200;
 
+/** Title of a team lead's daily task, e.g. "LEADING MEDIA TEAM". */
+export function getLeadTaskTitle(teamName: string): string {
+  // "Media Team" and "Media" both give "LEADING MEDIA TEAM".
+  const name = teamName.trim().replace(/\s+team$/i, "").toUpperCase();
+  return `LEADING ${name} TEAM`;
+}
+
 /** Text that names a task in one line: its description, or its title when it has none. */
 export function getTaskText(task: { description: string; title?: string | null }): string {
   return task.description.trim() || task.title?.trim() || "Untitled task";

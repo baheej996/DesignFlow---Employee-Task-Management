@@ -25,6 +25,7 @@ import { ExportDailyReportModal } from "./ExportDailyReportModal";
 import { TaskReviewModal } from "./TaskReviewModal";
 import { UnassignedTasksPanel } from "./UnassignedTasksPanel";
 import { DueSoonPanel } from "./DueSoonPanel";
+import { LeadTasksPanel } from "./LeadTasksPanel";
 import { useManagerInbox } from "./ManagerInbox";
 import { ToastPopup, useToast } from "./ui/Toast";
 import { useDelayedTaskDelete, useTaskUndo } from "./useTaskUndo";
@@ -54,6 +55,8 @@ import {
 
 interface TasksDashboardProps {
   teamName: string;
+  /** Sign-in email of the lead viewing the page, for their daily lead task. */
+  leadEmail: string;
   initialTasks: TaskItem[];
   initialDesigners: Designer[];
   initialLoadError?: string | null;
@@ -71,6 +74,7 @@ function previousDay(dateStr: string) {
 
 export function TasksDashboard({
   teamName,
+  leadEmail,
   initialTasks,
   initialDesigners,
   initialLoadError = null,
@@ -584,6 +588,17 @@ export function TasksDashboard({
       ) : null}
 
       <ToastPopup toast={toast} onDismiss={dismissToast} />
+
+      <LeadTasksPanel
+        teamName={teamName}
+        leadEmail={leadEmail}
+        designers={designers}
+        tasks={tasks}
+        onTasksCreated={handleTasksCreated}
+        onError={(message) =>
+          showToast({ tone: "error", title: "Couldn't Add Lead Task", detail: message })
+        }
+      />
 
       {/* Two columns on wide screens: tasks on the left, unassigned panel on the right */}
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem] items-start">
